@@ -1,3 +1,4 @@
+// ContentView.swift (修正版)
 import SwiftUI
 
 // MARK: - Main View with Tab Navigation
@@ -5,14 +6,16 @@ struct ContentView: View {
     // AuthViewModelのインスタンスを生成し、ログイン状態を監視
     @StateObject private var authViewModel = AuthViewModel()
     
+    // アプリ全体で共有するViewModel
+    @StateObject private var timerViewModel = TimerViewModel()
+    @StateObject private var screenTimeManager = ScreenTimeManager()
+    
+    // --- ▼▼▼ 1. UIStateModelをここで生成し、所有する ▼▼▼ ---
+    @StateObject private var uiState = UIStateModel()
+    
     @State private var selectedTab: Tab = .tuneout
     
-    // State to manage session activity across the app
-    @State private var isSessionActive = false
-
     var body: some View {
-        // --- ▼▼▼ 分岐ロジックを更新 ▼▼▼ ---
-        
         // 1. ログイン状態をチェック
         if authViewModel.user != nil {
             // ログイン済みの場合
@@ -29,24 +32,28 @@ struct ContentView: View {
                             case .friends:
                                 FriendsView()
                             case .tuneout:
-                                TuneOutView(isSessionActive: $isSessionActive)
+                                TuneOutView()
                             case .messages:
-                                MessagesView()
+                                // --- ▼▼▼ 2. ChatListViewにuiStateを渡す ▼▼▼ ---
+                                ChatListView()
+                                    .environmentObject(uiState)
                             case .profile:
                                 ProfileView()
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                        if !isSessionActive {
-                            CustomTabBar(selectedTab: $selectedTab, isSessionActive: $isSessionActive)
-                                .transition(.move(edge: .bottom))
+                        // --- ▼▼▼ 3. isTabBarHiddenがfalseの場合のみタブバーを表示 ▼▼▼ ---
+                        if !uiState.isTabBarHidden {
+                            CustomTabBar(selectedTab: $selectedTab, isSessionActive: $timerViewModel.isTimerActive)
+                                .transition(.move(edge: .bottom).animation(.easeInOut(duration: 0.3)))
                         }
                     }
-                    .animation(.easeInOut, value: isSessionActive)
                     .background(Color.black.edgesIgnoringSafeArea(.all))
                     .preferredColorScheme(.dark)
-                    .environmentObject(authViewModel) // どのタブ画面からでもAuthViewModelにアクセスできるようにする
+                    .environmentObject(authViewModel)
+                    .environmentObject(timerViewModel)
+                    .environmentObject(screenTimeManager)
 
                 } else {
                     // プロフィールが存在しない場合 -> プロフィール作成画面へ
@@ -70,15 +77,17 @@ struct ContentView: View {
             LoginView()
                 .environmentObject(authViewModel)
         }
-        
-        // --- ▲▲▲ ここまでが更新部分 ▲▲▲ ---
     }
 }
 
-// MARK: - SwiftUI Previews
+// (ContentView_Previews と Tab enumの定義は変更なしと仮定)
+
 struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
-    }
-}
 
+    static var previews: some View {
+
+        ContentView()
+
+    }
+
+}

@@ -10,7 +10,7 @@ class ScreenTimeManager: ObservableObject {
     @Published var selection = FamilyActivitySelection()
     
     private let center = DeviceActivityCenter()
-    private let userDefaultsKey = "ScreenTimeSelection"
+    let userDefaultsKey = "ScreenTimeSelection"
     private var cancellables = Set<AnyCancellable>()
     
     init() {
@@ -20,7 +20,6 @@ class ScreenTimeManager: ObservableObject {
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { [weak self] newSelection in
                 self?.saveSelection(selection: newSelection)
-                self?.applyShielding() // 設定反映
             }
             .store(in: &cancellables)
     }
@@ -51,16 +50,6 @@ class ScreenTimeManager: ObservableObject {
         try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
     }
     
-    func applyShielding() {
-        let store = ManagedSettingsStore()
-        
-        // 全カテゴリ禁止
-        store.shield.applicationCategories = .all()
-        
-        // ユーザーが選択したアプリだけ許可
-        store.shield.applications = selection.applicationTokens
-    }
-    
     func startRestriction(durationInMinutes: Int) {
         let now = Date()
         let endDate = now.addingTimeInterval(TimeInterval(durationInMinutes * 60))
@@ -75,12 +64,15 @@ class ScreenTimeManager: ObservableObject {
             repeats: false
         )
         
+        // --- ▼▼▼ 修正 ▼▼▼ ---
+        // DeviceActivityEventに必須のthreshold引数を追加
         let event = DeviceActivityEvent(
-            applications: [],
-            categories: [],
-            webDomains: [],
-            threshold: DateComponents(second: 1)
+            applications: selection.applicationTokens,
+            categories: selection.categoryTokens,
+            webDomains: selection.webDomainTokens,
+            threshold: DateComponents(second: 1) // 最小のしきい値を設定
         )
+        // --- ▲▲▲ 修正 ▲▲▲ ---
         
         do {
             try center.startMonitoring(.main, during: schedule, events: [.activity: event])
@@ -92,6 +84,13 @@ class ScreenTimeManager: ObservableObject {
     
     func stopRestriction() {
         center.stopMonitoring()
+        
+        let store = ManagedSettingsStore()
+        store.shield.applications = nil
+        store.shield.applicationCategories = nil
+        store.shield.webDomains = nil
+        
         print("ScreenTime監視を停止しました。")
     }
 }
+

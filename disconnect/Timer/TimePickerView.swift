@@ -25,7 +25,7 @@ struct TimePickerView: View {
             }
             // ZStackの上にコロンを直接配置して中央に表示
             Text(":")
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.white)
         }
         .frame(height: 200)
