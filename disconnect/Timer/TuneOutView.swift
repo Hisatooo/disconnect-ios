@@ -1,18 +1,20 @@
+// TuneOutView.swift
+
 import SwiftUI
 import FamilyControls
 
 struct TuneOutView: View {
     // MARK: - Properties
     
-    @Binding var isSessionActive: Bool
-    @StateObject private var viewModel = TimerViewModel()
+    // isSessionActiveはViewModelの状態と重複するため不要になります
+    // @Binding var isSessionActive: Bool
     
-    // --- ▼▼▼ 追記 ▼▼▼ ---
-    // ScreenTimeAPIを管理するクラスのインスタンスを生成
-    @StateObject private var screenTimeManager = ScreenTimeManager()
-    // FamilyActivityPicker（アプリ選択画面）の表示状態を管理
+    // @StateObjectから@EnvironmentObjectに変更
+    @EnvironmentObject private var viewModel: TimerViewModel
+    @EnvironmentObject private var screenTimeManager: ScreenTimeManager
+    
+    // isPickerPresentedはビュー固有の状態なので@StateのままでOK
     @State private var isPickerPresented = false
-    // --- ▲▲▲ 追記 ▲▲▲ ---
     
     @State private var selectedHours = 0
     @State private var selectedMinutes = 30
@@ -41,8 +43,6 @@ struct TuneOutView: View {
                     
                     TimePickerView(selectedHours: $selectedHours, selectedMinutes: $selectedMinutes)
                     
-                    // --- ▼▼▼ 追記 ▼▼▼ ---
-                    // アプリ選択ボタン
                     Button(action: {
                         isPickerPresented = true
                     }) {
@@ -52,7 +52,6 @@ struct TuneOutView: View {
                             .background(Color.blue)
                             .cornerRadius(10)
                     }
-                    // --- ▲▲▲ 追記 ▲▲▲ ---
                     
                     Spacer()
                     
@@ -66,19 +65,19 @@ struct TuneOutView: View {
             // ... (トースト表示のVStackは変更なし) ...
             
         }
-        // --- ▼▼▼ 追記 ▼▼▼ ---
-        // isPickerPresentedがtrueになったら、アプリ選択画面をシートとして表示
         .familyActivityPicker(
             isPresented: $isPickerPresented,
             selection: $screenTimeManager.selection
         )
-        // --- ▲▲▲ 追記 ▲▲▲ ---
-        .onChange(of: viewModel.isTimerActive) {
-            withAnimation {
-                isSessionActive = viewModel.isTimerActive
-            }
-        }
+        // onChangeと.onAppearはViewModelが永続化されるため、
+        // 挙動によっては不要になるか、ロジックの見直しが必要です。
+        // 今回のケースではonAppearはViewModelのinitで実行されるため、そのままで問題ありません。
+        // .onChange(of: viewModel.isTimerActive) { ... } は不要になります。
         .onAppear {
+            // viewModelが環境オブジェクトになったので、リスナーの登録は
+            // アプリ起動時に一度だけ行われるようになり、より効率的です。
+            // 複数の画面でlistenForTimer()を呼んでも問題ない設計になっていますが、
+            // onAppearに書くことで画面表示時に確実にデータが同期されます。
             viewModel.listenForTimer()
         }
     }
@@ -91,47 +90,38 @@ struct TuneOutView: View {
             return
         }
         
-        // --- ▼▼▼ 修正 ▼▼▼ ---
-        // ScreenTimeAPIの利用許可をリクエスト
         Task {
             do {
                 try await screenTimeManager.requestAuthorization()
             } catch {
-                // エラーハンドリング (例: アラートを表示)
                 print("ScreenTimeAPIの認可リクエストに失敗: \(error)")
                 return
             }
             
-            // 許可が得られたら、タイマーとロックを開始
             let totalMinutes = (selectedHours * 60) + selectedMinutes
             viewModel.setTimer(durationInMinutes: totalMinutes)
             screenTimeManager.startRestriction(durationInMinutes: totalMinutes)
         }
-        // --- ▲▲▲ 修正 ▲▲▲ ---
         
-        withAnimation {
-            isSessionActive = true
-        }
+        // isSessionActiveへの代入は不要になります
+        // withAnimation {
+        //     isSessionActive = true
+        // }
     }
     
     private func endSession() {
-        // --- ▼▼▼ 追記 ▼▼▼ ---
-        // ロックを解除
         screenTimeManager.stopRestriction()
-        // --- ▲▲▲ 追記 ▲▲▲ ---
         
-        withAnimation {
-            isSessionActive = false
-            viewModel.isTimerActive = false
-        }
+        // isSessionActiveとviewModel.isTimerActiveへの代入は
+        // viewModel.endTimerEarly()内のロジックに任せるため不要です
+        // withAnimation {
+        //     isSessionActive = false
+        //     viewModel.isTimerActive = false
+        // }
         
         selectedHours = 0
         selectedMinutes = 30
         
         viewModel.endTimerEarly()
     }
-}
-
-#Preview {
-    TuneOutView(isSessionActive: .constant(false))
 }

@@ -38,21 +38,26 @@ class ProfileViewModel: ObservableObject {
         let userRef = db.collection("users").document(uid)
         
         userRef.getDocument { (document, error) in
-            if let error = error {
-                self.errorMessage = "プロフィールの取得に失敗しました: \(error.localizedDescription)"
-                return
-            }
-            
-            // ドキュメントからデータをUserProfile構造体にデコード（変換）
-            let result = Result {
-                try document?.data(as: UserProfile.self)
-            }
-            
-            switch result {
-            case .success(let profile):
-                self.userProfile = profile
-            case .failure(let error):
-                self.errorMessage = "データのデコードに失敗しました: \(error.localizedDescription)"
+            // 【修正点】ここから下の完了ハンドラ全体をTaskとMainActor.runで囲む
+            Task {
+                await MainActor.run {
+                    if let error = error {
+                        self.errorMessage = "プロフィールの取得に失敗しました: \(error.localizedDescription)"
+                        return
+                    }
+                    
+                    // ドキュメントからデータをUserProfile構造体にデコード（変換）
+                    let result = Result {
+                        try document?.data(as: UserProfile.self)
+                    }
+                    
+                    switch result {
+                    case .success(let profile):
+                        self.userProfile = profile
+                    case .failure(let error):
+                        self.errorMessage = "データのデコードに失敗しました: \(error.localizedDescription)"
+                    }
+                }
             }
         }
     }

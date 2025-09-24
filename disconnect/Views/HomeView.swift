@@ -5,160 +5,6 @@ import FirebaseAuth
 import FirebaseCore
 
 
-// MARK: - Models
-// Firestoreの"users"コレクションのドキュメントに対応するモデル
-struct User: Identifiable, Codable, Hashable {
-    @DocumentID var id: String?
-    var userName: String
-    var profileImageURL: String? // プロフィール画像のURLなどを想定
-    
-    // Firestoreのフィールド名とSwiftのプロパティ名が違う場合はCodingKeysでマッピング
-    // enum CodingKeys: String, CodingKey {
-    //     case userName = "user_name"
-    //     case profileImageURL = "profile_image_url"
-    // }
-}
-
-// Firestoreの"posts"コレクションのドキュメントに対応するモデル
-struct Post: Identifiable, Codable, Hashable {
-    @DocumentID var id: String?
-    var text: String
-    var userID: String
-    
-    // ViewModelの order(by: "Posts") に合わせるため。もし実際のフィールド名が'timestamp'等であれば修正してください。
-    var Posts: Timestamp
-    
-    // Firestoreからデコードされた後、ViewModelでユーザー情報を格納するためのプロパティ
-    // Codableの対象から外す
-    var author: User?
-    
-    enum CodingKeys: String, CodingKey {
-        case id
-        case text
-        case userID
-        case Posts
-        // 'author'は含めない
-    }
-}
-
-
-// MARK: - ViewModel (ご提示いただいたコード)
-
-@MainActor
-class HomeViewModel: ObservableObject {
-    @Published var recommendedPosts: [Post] = []
-    @Published var followingPosts: [Post] = []
-    
-    private var db = Firestore.firestore()
-
-    init() {
-        Task {
-            await fetchAllData()
-        }
-    }
-
-    func fetchAllData() async {
-        // おすすめ投稿とフォロー中投稿の取得を並列で実行
-        async let recommended: () = fetchRecommendedPosts()
-        async let following: () = fetchFollowingPosts()
-        _ = await [recommended, following]
-    }
-
-    private func fetchRecommendedPosts() async {
-        do {
-            let snapshot = try await db.collection("posts")
-                                      .order(by: "Posts", descending: true)
-                                      .limit(to: 20)
-                                      .getDocuments()
-            
-            // ドキュメントをPostオブジェクトにデコード
-            var posts = try snapshot.documents.compactMap {
-                try $0.data(as: Post.self)
-            }
-            
-            // 投稿に対応するユーザー情報を取得
-            let users = await fetchUsers(for: posts)
-            // ユーザーIDをキーにした辞書を作成して、効率的にユーザーを検索できるようにする
-            let userMap = Dictionary(uniqueKeysWithValues: users.compactMap { user in user.id.map { ($0, user) } })
-            
-            // 各投稿に著者情報を紐付け
-            for i in 0..<posts.count {
-                posts[i].author = userMap[posts[i].userID]
-            }
-
-            self.recommendedPosts = posts
-            print("✅ [おすすめ] ポストの受信完了。件数: \(posts.count)件")
-            
-        } catch {
-            print("🚨 DEBUG: おすすめ投稿の取得エラー: \(error.localizedDescription)")
-        }
-    }
-    
-    private func fetchFollowingPosts() async {
-        guard let currentUserID = Auth.auth().currentUser?.uid else { return }
-        
-        do {
-            // フォロー中のユーザーIDリストを取得
-            let friendIDsSnapshot = try await db.collection("users").document(currentUserID).collection("friends").getDocuments()
-            var idsToFetch = friendIDsSnapshot.documents.map { $0.documentID }
-            idsToFetch.append(currentUserID) // 自分の投稿も表示に含める
-            
-            guard !idsToFetch.isEmpty else {
-                self.followingPosts = []
-                return
-            }
-            
-            // フォロー中ユーザーと自分の投稿を取得
-            let snapshot = try await db.collection("posts")
-                                      .whereField("userID", in: idsToFetch)
-                                      .order(by: "Posts", descending: true)
-                                      .getDocuments()
-            
-            var posts = try snapshot.documents.compactMap {
-                try $0.data(as: Post.self)
-            }
-
-            let users = await fetchUsers(for: posts)
-            let userMap = Dictionary(uniqueKeysWithValues: users.compactMap { user in user.id.map { ($0, user) } })
-            
-            for i in 0..<posts.count {
-                posts[i].author = userMap[posts[i].userID]
-            }
-            
-            self.followingPosts = posts
-            print("✅ [フォロー中] ポストの受信完了。件数: \(posts.count)件")
-
-        } catch {
-            print("🚨 DEBUG: フォロー中投稿の取得エラー: \(error.localizedDescription)")
-        }
-    }
-    
-    private func fetchUsers(for posts: [Post]) async -> [User] {
-        guard !posts.isEmpty else { return [] }
-        // 重複を除いたユーザーIDのリストを作成
-        let userIDs = Set(posts.map { $0.userID })
-        
-        do {
-            // Firestoreの'in'クエリは一度に30個までの要素しか受け付けないため、IDを分割する
-            let chunks = userIDs.chunks(ofCount: 30)
-            var fetchedUsers: [User] = []
-            
-            for chunk in chunks {
-                let usersSnapshot = try await db.collection("users").whereField(FieldPath.documentID(), in: Array(chunk)).getDocuments()
-                let users = try usersSnapshot.documents.compactMap {
-                    try $0.data(as: User.self)
-                }
-                fetchedUsers.append(contentsOf: users)
-            }
-            return fetchedUsers
-        } catch {
-            print("🚨 DEBUG: ユーザー情報の取得エラー: \(error.localizedDescription)")
-            return []
-        }
-    }
-}
-
-
 // MARK: - Views
 struct HomeView: View {
     // ViewModelを生成してViewに監視させる
@@ -196,14 +42,16 @@ struct HomeView: View {
                         }
                     }
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        NavigationLink(destination: Text("Notification View")) {
+                        // ▼ 変更点: NotificationViewを呼び出す
+                        NavigationLink(destination: NotificationView()) {
                             Image(systemName: "bell")
                         }
                     }
                 }
                 .toolbarColorScheme(.dark, for: .navigationBar)
+                // ▼ 変更点: SettingsViewをシートとして表示する
                 .sheet(isPresented: $isShowingSettings) {
-                    Text("Settings View")
+                    SettingsView()
                 }
             }
             
