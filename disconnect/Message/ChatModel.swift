@@ -1,4 +1,3 @@
-// ChatModel.swift（デバッグメッセージ付き修正版）
 import Foundation
 import FirebaseFirestore
 import FirebaseAuth
@@ -14,6 +13,15 @@ struct Message: Identifiable, Codable, Hashable {
     let readBy: [String]
 }
 
+// プレビューで表示するためのサンプルMessageデータ
+fileprivate let mockMessagesForPreview: [Message] = [
+    .init(id: "1", senderId: "opponentUser", text: "こんにちは！お元気ですか？", timestamp: .init(date: Date().addingTimeInterval(-3600)), type: "text", readBy: []),
+    .init(id: "2", senderId: "currentUser", text: "はい、元気です！そちらはどうですか？", timestamp: .init(date: Date().addingTimeInterval(-3540)), type: "text", readBy: []),
+    .init(id: "3", senderId: "opponentUser", text: "こちらも元気です。このUI、いい感じですね！", timestamp: .init(date: Date().addingTimeInterval(-3480)), type: "text", readBy: []),
+    .init(id: "4", senderId: "currentUser", text: "ありがとうございます！改行もキーボードもいい感じに動作するようになりました。", timestamp: .init(date: Date().addingTimeInterval(-3420)), type: "text", readBy: [])
+]
+
+
 // MARK: - ViewModel
 
 @MainActor
@@ -26,21 +34,34 @@ class ChatViewModel: ObservableObject {
 
     init(chatroomId: String) {
         self.chatroomId = chatroomId
-        // --- DEBUG 1 ---
-        print("DEBUG (ChatView): 1. ViewModelがチャットルームID [\(chatroomId)] で初期化されました。")
-        fetchMessages()
+        
+        // --- ★ 修正点: プレビューかどうかを判定 ---
+        // 実行環境がXcodeのプレビューかどうかを判定
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
+            // プレビューの場合、モックデータを取得
+            fetchMockMessages()
+        } else {
+            // 通常の実行（シミュレータや実機）の場合、Firebaseからデータを取得
+            print("DEBUG (ChatView): 1. ViewModelがチャットルームID [\(chatroomId)] で初期化されました。")
+            fetchMessages()
+        }
     }
     
     deinit {
         listener?.remove()
         print("DEBUG (ChatView): ViewModel for chatroom \(chatroomId) deinitialized.")
     }
+    
+    // --- プレビュー専用のデータ取得メソッド ---
+    private func fetchMockMessages() {
+        print("DEBUG (ChatView): プレビューモードで実行中です。モックデータを取得します。")
+        self.messages = mockMessagesForPreview
+    }
 
     func fetchMessages() {
         // --- DEBUG 2 ---
         print("DEBUG (ChatView): 2. fetchMessages()が呼び出され、メッセージの取得を開始します。")
         
-        // 注意：サブコレクション名が "message" ではなく "messages" の場合はここを修正してください
         let query = db.collection("chatroom").document(chatroomId)
                           .collection("messages")
                           .order(by: "timestamp", descending: false)
