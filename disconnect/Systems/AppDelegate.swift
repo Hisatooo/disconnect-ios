@@ -19,12 +19,12 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         
         // --- 通知関連の初期設定 ---
         
-        // 1. 通知の許可をユーザーに求める
-        requestNotificationAuthorization(application: application)
-        
-        // 2. AppDelegateを通知関連のdelegateとして設定
+        // 1. AppDelegateを通知関連のdelegateとして設定
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = self
+        
+        // 2. 通知の許可をユーザーに求める
+        requestNotificationAuthorization(application: application)
         
         return true
     }
@@ -41,7 +41,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             print("通知の許可: \(granted)")
             guard granted else { return }
             
-            // メインスレッドでリモート通知の登録を実行
+            // メインスreadでリモート通知の登録を実行
             DispatchQueue.main.async {
                 application.registerForRemoteNotifications()
             }
@@ -58,30 +58,54 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         completionHandler([.banner, .list, .sound, .badge])
     }
     
+    // 【★追加】ユーザーが通知をタップした（バックグラウンド含む）際の処理
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        // 通知に含まれるデータを取得
+        let userInfo = response.notification.request.content.userInfo
+        print("通知がタップされました: \(userInfo)")
+        
+        // ここに通知タップ時の画面遷移などの処理を実装します
+        // 例: 特定の投稿IDがデータに含まれていれば、その詳細画面に遷移させるなど
+        // if let postID = userInfo["postID"] as? String {
+        //     // postIDを使って画面遷移する処理
+        // }
+        
+        completionHandler()
+    }
+    
     // MARK: - MessagingDelegate
     
     // FCMトークンが更新されたときに呼ばれる
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
         guard let token = fcmToken else { return }
-        print("FCM Registration Token: \(token)")
+        print("✅ FCM Registration Token: \(token)")
         
         // ★重要: このトークンをFirestoreのユーザー情報に保存する
         saveFCMTokenToFirestore(token: token)
     }
     
-    // FCMトークンをFirestoreのユーザー情報に保存する（実装例）
     private func saveFCMTokenToFirestore(token: String) {
-        guard let userId = Auth.auth().currentUser?.uid else { return }
-        let userDocRef = Firestore.firestore().collection("users").document(userId)
+        // ログイン中のユーザーがいなければ処理を中断
+        guard let userId = Auth.auth().currentUser?.uid else {
+            print("ユーザーがログインしていないため、FCMトークンの保存をスキップしました。")
+            return
+        }
         
-        // "fcmToken" というフィールドにトークンを保存（または更新）する
-        userDocRef.setData(["fcmToken": token], merge: true) { error in
+        // users/{userId}/tokens/{FCMトークン} というパスにドキュメントを作成
+        let tokenRef = Firestore.firestore()
+            .collection("users").document(userId)
+            .collection("tokens").document(token) // トークン自体をドキュメントIDに
+        
+        // 空のデータをセットしてドキュメントを作成・保存する
+        // (ドキュメントIDがトークンなので、フィールドは空でも良い)
+        tokenRef.setData([:]) { error in
             if let error = error {
-                print("FCMトークンの保存に失敗しました: \(error)")
+                print("🚨 FCMトークンの保存に失敗しました: \(error)")
             } else {
-                print("FCMトークンをFirestoreに保存しました。")
+                print("✅ FCMトークンをサブコレクションに保存しました。")
             }
         }
     }
-}
-
+    }

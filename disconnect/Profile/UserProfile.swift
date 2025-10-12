@@ -1,64 +1,33 @@
-//
-//  UserProfile.swift
-//  disconnect
-//
-//  Created by 牛嶋　叶志朗 on 2025/09/08.
-//
-
-
-import Foundation
 import FirebaseFirestore
-import FirebaseAuth
 
 // Firestoreのデータをマッピングするための構造体
-struct UserProfile: Codable {
-    let display_name: String
-    let created_at: Timestamp
-    let email: String
-    let icon_url: String
-    let age: Int
-    let country: String
-}
-
-@MainActor
-class ProfileViewModel: ObservableObject {
+//
+// ▼▼▼ 修正点1: Identifiableプロトコルを追加 ▼▼▼
+struct UserProfile: Identifiable, Codable {
     
-    @Published var userProfile: UserProfile?
-    @Published var errorMessage: String?
+    // ▼▼▼ 修正点2: @DocumentID を使ってidプロパティを追加 ▼▼▼
+    // これで'Identifiable'のエラーが解決します。
+    @DocumentID var id: String?
     
-    private let db = Firestore.firestore()
+    // Swiftの命名規則（キャメルケース）に合わせてプロパティ名を変更します
+    var displayName: String
+    var createdAt: Timestamp
+    var email: String
+    var iconURL: String
+    var age: Int? // データベースに存在しない可能性も考慮し、オプショナル型(?)にしておくと安全です
+    var country: String? // 同上
     
-    func fetchUserProfile() {
-        // 現在ログインしているユーザーのIDを取得
-        guard let uid = Auth.auth().currentUser?.uid else {
-            errorMessage = "ユーザーが見つかりません。"
-            return
-        }
-        
-        let userRef = db.collection("users").document(uid)
-        
-        userRef.getDocument { (document, error) in
-            // 【修正点】ここから下の完了ハンドラ全体をTaskとMainActor.runで囲む
-            Task {
-                await MainActor.run {
-                    if let error = error {
-                        self.errorMessage = "プロフィールの取得に失敗しました: \(error.localizedDescription)"
-                        return
-                    }
-                    
-                    // ドキュメントからデータをUserProfile構造体にデコード（変換）
-                    let result = Result {
-                        try document?.data(as: UserProfile.self)
-                    }
-                    
-                    switch result {
-                    case .success(let profile):
-                        self.userProfile = profile
-                    case .failure(let error):
-                        self.errorMessage = "データのデコードに失敗しました: \(error.localizedDescription)"
-                    }
-                }
-            }
-        }
+    // ▼▼▼ 修正点3: FriendsViewで必要な `lastUpdated` プロパティを追加 ▼▼▼
+    // これで'lastUpdated'が見つからないエラーが解決します。
+    var lastUpdated: Timestamp?
+    
+    // Firestoreのフィールド名とSwiftのプロパティ名を対応付けるための設定
+    enum CodingKeys: String, CodingKey {
+        case id
+        case displayName = "display_name"
+        case createdAt = "created_at"
+        case email
+        case iconURL = "icon_url"
+        case age, country, lastUpdated
     }
 }
