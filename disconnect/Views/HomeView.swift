@@ -125,11 +125,13 @@ struct PostRowView: View {
                         .fontWeight(.bold)
                     
                     // 投稿からの経過時間
-                    Text("・\(post.Posts.dateValue(), style: .relative) ago")
+                    // ▼▼▼ 修正点 1 ▼▼▼
+                    Text("・\(post.postDate.dateValue(), style: .relative) ago")
                         .foregroundColor(.gray)
                 }
                 // 投稿本文
-                Text(post.text)
+                // ▼▼▼ 修正点 2 ▼▼▼
+                Text(post.body)
             }
         }
         .foregroundColor(.white)
@@ -173,6 +175,7 @@ struct TopTabBarView: View {
         .background(Color.appBackground)
     }
 }
+
 
 struct PostComposerView: View {
     @Environment(\.dismiss) var dismiss

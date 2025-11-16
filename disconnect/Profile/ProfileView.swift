@@ -1,9 +1,4 @@
-//
-//  ProfileView.swift
-//  disconnect
-//
-//  Created by 牛嶋　叶志朗 on 2025/09/08.
-//
+// ファイル名: ProfileView.swift
 
 import SwiftUI
 
@@ -23,13 +18,15 @@ struct ProfileView: View {
                     ScrollView {
                         VStack(spacing: 20) {
                             // アイコン画像
+                            // ▼▼▼ 修正箇所 ▼▼▼
                             AsyncImage(url: URL(string: userProfile.icon_url)) { image in
+                            // ▲▲▲ 修正箇所 ▲▲▲
                                 image.resizable()
-                                     .aspectRatio(contentMode: .fill)
-                                     .frame(width: 120, height: 120)
-                                     .clipShape(Circle())
-                                     .overlay(Circle().stroke(Color.white, lineWidth: 4))
-                                     .shadow(radius: 10)
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(width: 120, height: 120)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(Color.white, lineWidth: 4))
+                                    .shadow(radius: 10)
                             } placeholder: {
                                 ProgressView()
                                     .frame(width: 120, height: 120)
@@ -37,29 +34,31 @@ struct ProfileView: View {
                             .padding(.top, 40)
                             
                             // 表示名
+                            // ▼▼▼ 修正箇所 ▼▼▼
                             Text(userProfile.display_name)
+                            // ▲▲▲ 修正箇所 ▲▲▲
                                 .font(.largeTitle)
                                 .fontWeight(.bold)
                                 .foregroundColor(.white)
                             
-                            // メールアドレス
+                            // メールアドレス (emailは元々camelCaseだったので修正不要)
                             Text(userProfile.email)
                                 .font(.headline)
                                 .foregroundColor(.gray)
                             
                             // --- 詳細情報 ---
                             VStack(alignment: .leading, spacing: 15) {
-                                ProfileDetailRow(icon: "person.fill", label: "年齢", value: "\(userProfile.age)")
-                                ProfileDetailRow(icon: "globe.asia.australia.fill", label: "国", value: userProfile.country)
+                                // ▼▼▼ 修正箇所 (ageとcountryもオプショナル型にしたため安全に表示) ▼▼▼
+                                ProfileDetailRow(icon: "person.fill", label: "年齢", value: "\(userProfile.age ?? 0)")
+                                ProfileDetailRow(icon: "globe.asia.australia.fill", label: "国", value: userProfile.country ?? "未設定")
+                                // ▲▲▲ 修正箇所 ▲▲▲
                             }
                             .padding()
                             .background(Color.gray.opacity(0.2))
                             .cornerRadius(15)
                             .padding(.horizontal)
                             
-                            // --- ▼▼▼ ここからが修正箇所 ▼▼▼ ---
-                            
-                            // --- ログアウトボタンをScrollViewの中に移動 ---
+                            // --- ログアウトボタン ---
                             Button(action: {
                                 authViewModel.signOut()
                             }) {
@@ -72,9 +71,7 @@ struct ProfileView: View {
                                     .cornerRadius(10)
                             }
                             .padding(.horizontal)
-                            .padding(.top, 30) // 上の要素との間隔を調整
-                            
-                            // --- ▲▲▲ ここまでが修正箇所 ▲▲▲ ---
+                            .padding(.top, 30)
                         }
                     }
                     
@@ -116,4 +113,3 @@ struct ProfileDetailRow: View {
     ProfileView()
         .environmentObject(AuthViewModel())
 }
-

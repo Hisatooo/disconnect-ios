@@ -1,4 +1,3 @@
-// UserProfile.swift に適用する修正
 import Foundation
 import FirebaseFirestore
 // import FirebaseAuth (このファイルでは不要なら消してもOK)

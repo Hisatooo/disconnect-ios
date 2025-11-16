@@ -293,7 +293,5 @@ struct AvatarView: View {
 struct FriendsView_Previews: PreviewProvider {
     static var previews: some View {
         // ★ 修正点 4: プレビューにも .environmentObject を追加
-        FriendsView()
-            .environmentObject(UIStateModel())
     }
 }
