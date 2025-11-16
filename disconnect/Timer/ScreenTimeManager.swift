@@ -7,10 +7,16 @@ import Combine
 @MainActor
 class ScreenTimeManager: ObservableObject {
     
+    // ▼▼▼ App Group ▼▼▼
+    // Xcodeの「Signing & Capabilities」で設定したApp Group IDと
+    // 完全に一致させてください。
+    private let userDefaultsSuiteName = "group.Tuneout.disconnect" // ★★★ 要変更 ★★★
+    // ▲▲▲ App Group ▲▲▲
+    
     @Published var selection = FamilyActivitySelection()
     
     private let center = DeviceActivityCenter()
-    let userDefaultsKey = "ScreenTimeSelection"
+    let userDefaultsKey = "ScreenTimeSelection" // App Group内で使うキー名
     private var cancellables = Set<AnyCancellable>()
     
     init() {
@@ -24,33 +30,88 @@ class ScreenTimeManager: ObservableObject {
             .store(in: &cancellables)
     }
     
+    // MARK: - 選択アプリの保存と読み込み (App Group対応)
+
     private func loadSelection() {
-        if let data = UserDefaults.standard.data(forKey: userDefaultsKey) {
+        // ★ 修正点: App Groupの共有UserDefaultsから読み込む
+        if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName),
+           let data = userDefaults.data(forKey: userDefaultsKey) {
+            
             let decoder = JSONDecoder()
             if let savedSelection = try? decoder.decode(FamilyActivitySelection.self, from: data) {
                 selection = savedSelection
-                print("保存された選択内容を読み込みました。")
+                print("保存された選択内容を読み込みました。(App Group)")
                 return
             }
         }
         
         self.selection = FamilyActivitySelection()
-        print("保存された設定がないため、空の選択から開始します。")
+        print("保存された設定がないため、空の選択から開始します。(App Group)")
     }
     
     private func saveSelection(selection: FamilyActivitySelection) {
-        let encoder = JSONEncoder()
-        if let encoded = try? encoder.encode(selection) {
-            UserDefaults.standard.set(encoded, forKey: userDefaultsKey)
-            print("許可するアプリの選択内容を保存しました。")
+        // ★ 修正点: App Groupの共有UserDefaultsに保存する
+        if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
+            let encoder = JSONEncoder()
+            if let encoded = try? encoder.encode(selection) {
+                userDefaults.set(encoded, forKey: userDefaultsKey)
+                print("許可するアプリの選択内容を保存しました。(App Group)")
+                print("Saving selection with \(selection.applicationTokens.count) apps. (App Group)")
+            }
+        } else {
+            print("App GroupのUserDefaultsの初期化に失敗しました。")
         }
     }
     
+    // MARK: - 認証
+
     func requestAuthorization() async throws {
         try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
     }
     
+    // MARK: - スケジュールロック (新規追加)
+    
+    /// Firebaseから受け取ったスケジュールで、未来のロックをOSに登録する
+    func scheduleRestriction(startTime: Date, endTime: Date) {
+        
+        guard endTime > Date() else {
+            print("スケジュール終了時刻が過去です。登録をスキップします。")
+            return
+        }
+        
+        let calendar = Calendar.current
+        let startComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: startTime)
+        let endComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: endTime)
+        
+        let schedule = DeviceActivitySchedule(
+            intervalStart: startComponents,
+            intervalEnd: endComponents,
+            repeats: false
+        )
+        
+        // 保存されている 'selection' を使う
+        let event = DeviceActivityEvent(
+            applications: selection.applicationTokens,
+            categories: selection.categoryTokens,
+            webDomains: selection.webDomainTokens,
+            threshold: DateComponents(second: 1)
+        )
+        
+        do {
+            // ★ 修正点: ".scheduled" という名前で監視を開始
+            try center.startMonitoring(.scheduled, during: schedule, events: [.activity: event])
+            print("ScreenTimeのスケジュール登録に成功しました。")
+            print("開始: \(startTime), 終了: \(endTime)")
+        } catch {
+            print("ScreenTimeのスケジュール登録に失敗しました: \(error)")
+        }
+    }
+
+    // MARK: - 手動ロック (既存コードの修正)
+    
+    /// 「今すぐ」手動でロックを開始する
     func startRestriction(durationInMinutes: Int) {
+        print("Starting manual restriction with \(selection.applicationTokens.count) selected apps.")
         let now = Date()
         let endDate = now.addingTimeInterval(TimeInterval(durationInMinutes * 60))
         
@@ -64,33 +125,33 @@ class ScreenTimeManager: ObservableObject {
             repeats: false
         )
         
-        // --- ▼▼▼ 修正 ▼▼▼ ---
-        // DeviceActivityEventに必須のthreshold引数を追加
         let event = DeviceActivityEvent(
             applications: selection.applicationTokens,
             categories: selection.categoryTokens,
             webDomains: selection.webDomainTokens,
-            threshold: DateComponents(second: 1) // 最小のしきい値を設定
+            threshold: DateComponents(second: 1)
         )
-        // --- ▲▲▲ 修正 ▲▲▲ ---
         
         do {
-            try center.startMonitoring(.main, during: schedule, events: [.activity: event])
-            print("ScreenTime監視を開始しました。")
+            // ★ 修正点: ".manual" という名前で監視を開始
+            try center.startMonitoring(.manual, during: schedule, events: [.activity: event])
+            print("ScreenTimeの手動監視を開始しました。")
         } catch {
-            print("ScreenTime監視の開始に失敗しました: \(error)")
+            print("ScreenTimeの手動監視の開始に失敗しました: \(error)")
         }
     }
     
+    // MARK: - 監視停止 (既存コードの修正)
+    
     func stopRestriction() {
-        center.stopMonitoring()
+        // ★ 修正点: 手動とスケジュールの両方の監視を停止する
+        center.stopMonitoring([.manual, .scheduled])
         
         let store = ManagedSettingsStore()
         store.shield.applications = nil
         store.shield.applicationCategories = nil
         store.shield.webDomains = nil
         
-        print("ScreenTime監視を停止しました。")
+        print("ScreenTimeの全監視を停止しました。")
     }
 }
-

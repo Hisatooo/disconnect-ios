@@ -1,6 +1,7 @@
 import Foundation
 import FirebaseFirestore
 import FirebaseAuth
+import SwiftUI // @MainActor や ObservableObject のために必要
 
 @MainActor
 class ProfileViewModel: ObservableObject {
@@ -19,6 +20,9 @@ class ProfileViewModel: ObservableObject {
         
         let userRef = db.collection("users").document(uid)
         
+        // ▼▼▼ Concurrency対応済みのコード ▼▼▼
+        // (クラス自体が @MainActor のため、コールバックも MainActor で実行が試みられるが、
+        //  念のため Task/MainActor.run で明示的にメインスレッドに戻すのが安全)
         userRef.getDocument { (document, error) in
             Task {
                 await MainActor.run {
@@ -34,6 +38,9 @@ class ProfileViewModel: ObservableObject {
                     
                     switch result {
                     case .success(let profile):
+                        // ▼▼▼ 重要 ▼▼▼
+                        // UserProfile.swift が正しく修正されていれば、
+                        // ここで profile データが正しくデコードされます。
                         self.userProfile = profile
                     case .failure(let error):
                         self.errorMessage = "データのデコードに失敗しました: \(error.localizedDescription)"

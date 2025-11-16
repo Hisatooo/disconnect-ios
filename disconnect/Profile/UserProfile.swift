@@ -1,33 +1,32 @@
+import Foundation
 import FirebaseFirestore
+// import FirebaseAuth (このファイルでは不要なら消してもOK)
 
 // Firestoreのデータをマッピングするための構造体
-//
-// ▼▼▼ 修正点1: Identifiableプロトコルを追加 ▼▼▼
-struct UserProfile: Identifiable, Codable {
+struct UserProfile: Codable, Identifiable { // ◀︎ Identifiable を追加
     
-    // ▼▼▼ 修正点2: @DocumentID を使ってidプロパティを追加 ▼▼▼
-    // これで'Identifiable'のエラーが解決します。
-    @DocumentID var id: String?
+    @DocumentID var id: String? // ◀︎ Identifiable準拠とID取得のため追加
     
-    // Swiftの命名規則（キャメルケース）に合わせてプロパティ名を変更します
-    var displayName: String
-    var createdAt: Timestamp
-    var email: String
-    var iconURL: String
-    var age: Int? // データベースに存在しない可能性も考慮し、オプショナル型(?)にしておくと安全です
-    var country: String? // 同上
+    let display_name: String
+    let created_at: Timestamp
+    let email: String
+    let icon_url: String
+    let age: Int
+    let country: String
     
-    // ▼▼▼ 修正点3: FriendsViewで必要な `lastUpdated` プロパティを追加 ▼▼▼
-    // これで'lastUpdated'が見つからないエラーが解決します。
-    var lastUpdated: Timestamp?
     
-    // Firestoreのフィールド名とSwiftのプロパティ名を対応付けるための設定
-    enum CodingKeys: String, CodingKey {
-        case id
-        case displayName = "display_name"
-        case createdAt = "created_at"
-        case email
-        case iconURL = "icon_url"
-        case age, country, lastUpdated
-    }
+    // --- タイマー関連 (オプショナル型) ---
+    let startTime: Timestamp? //こいつタイマー終了後に消えるやつ
+    let lastUpdated: Timestamp?
+    let TuneTime:Timestamp?
+    
+    // --- 統計関連 (オプショナル型) ---
+    let longest: TimeInterval?
+    let sum_all: TimeInterval?
+    let sum_week: TimeInterval?
+    
+    // --- その他 (オプショナル型) ---
+    let fcmToken: String?
+    let friends: [String]?
+    let bio:String?
 }

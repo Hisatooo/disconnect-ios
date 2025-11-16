@@ -60,4 +60,9 @@ struct SlideToStartView: View {
     }
 }
 
-
+#Preview {
+    // `onThresholdReached` には空のクロージャ {} を渡します。
+    SlideToStartView(onThresholdReached: {})
+        .padding() // プレビューで見やすくするためにパディングを追加
+        .background(Color.black) // コンポーネントが白ベースなので、見やすくするために背景色を設定
+}

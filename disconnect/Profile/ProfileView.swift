@@ -19,7 +19,7 @@ struct ProfileView: View {
                         VStack(spacing: 20) {
                             // アイコン画像
                             // ▼▼▼ 修正箇所 ▼▼▼
-                            AsyncImage(url: URL(string: userProfile.iconURL)) { image in
+                            AsyncImage(url: URL(string: userProfile.icon_url)) { image in
                             // ▲▲▲ 修正箇所 ▲▲▲
                                 image.resizable()
                                     .aspectRatio(contentMode: .fill)
@@ -35,7 +35,7 @@ struct ProfileView: View {
                             
                             // 表示名
                             // ▼▼▼ 修正箇所 ▼▼▼
-                            Text(userProfile.displayName)
+                            Text(userProfile.display_name)
                             // ▲▲▲ 修正箇所 ▲▲▲
                                 .font(.largeTitle)
                                 .fontWeight(.bold)

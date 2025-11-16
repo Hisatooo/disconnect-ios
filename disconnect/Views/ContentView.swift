@@ -26,24 +26,29 @@ struct ContentView: View {
                     // プロフィールが存在する場合 -> メインのタブ画面へ
                     ZStack(alignment: .bottom) {
                         Group {
+                            // --- ▼▼▼ ★ 修正点 1 ★ ▼▼▼ ---
+                            // 各Viewに個別に environmentObject(uiState) を渡す
                             switch selectedTab {
                             case .home:
                                 HomeView()
+                                    .environmentObject(uiState)
                             case .friends:
                                 FriendsView()
+                                    .environmentObject(uiState) // ◀︎ これを追加
                             case .tuneout:
                                 TuneOutView()
-                            case .messages:
-                                // --- ▼▼▼ 2. ChatListViewにuiStateを渡す ▼▼▼ ---
-                                ChatListView()
                                     .environmentObject(uiState)
+                            case .messages:
+                                ChatListView()
+                                    .environmentObject(uiState) // ◀︎ これも個別に設定
                             case .profile:
                                 ProfileView()
+                                    .environmentObject(uiState)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                        // --- ▼▼▼ 3. isTabBarHiddenがfalseの場合のみタブバーを表示 ▼▼▼ ---
+                        // --- ▼▼▼ 2. isTabBarHiddenがfalseの場合のみタブバーを表示 ▼▼▼ ---
                         if !uiState.isTabBarHidden {
                             CustomTabBar(selectedTab: $selectedTab, isSessionActive: $timerViewModel.isTimerActive)
                                 .transition(.move(edge: .bottom).animation(.easeInOut(duration: 0.3)))
@@ -54,6 +59,9 @@ struct ContentView: View {
                     .environmentObject(authViewModel)
                     .environmentObject(timerViewModel)
                     .environmentObject(screenTimeManager)
+                    // --- ▼▼▼ ★ 修正点 2 ★ ▼▼▼ ---
+                    // グローバルな .environmentObject(uiState) は削除 (個別に渡すため)
+                    // .environmentObject(uiState) // ◀︎ この行を削除
 
                 } else {
                     // プロフィールが存在しない場合 -> プロフィール作成画面へ
