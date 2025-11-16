@@ -1,64 +1,33 @@
-//
-//  UserProfile.swift
-//  disconnect
-//
-//  Created by 牛嶋　叶志朗 on 2025/09/08.
-//
-
-
+// UserProfile.swift に適用する修正
 import Foundation
 import FirebaseFirestore
-import FirebaseAuth
+// import FirebaseAuth (このファイルでは不要なら消してもOK)
 
 // Firestoreのデータをマッピングするための構造体
-struct UserProfile: Codable {
+struct UserProfile: Codable, Identifiable { // ◀︎ Identifiable を追加
+    
+    @DocumentID var id: String? // ◀︎ Identifiable準拠とID取得のため追加
+    
     let display_name: String
     let created_at: Timestamp
     let email: String
     let icon_url: String
     let age: Int
     let country: String
-}
-
-@MainActor
-class ProfileViewModel: ObservableObject {
     
-    @Published var userProfile: UserProfile?
-    @Published var errorMessage: String?
     
-    private let db = Firestore.firestore()
+    // --- タイマー関連 (オプショナル型) ---
+    let startTime: Timestamp? //こいつタイマー終了後に消えるやつ
+    let lastUpdated: Timestamp?
+    let TuneTime:Timestamp?
     
-    func fetchUserProfile() {
-        // 現在ログインしているユーザーのIDを取得
-        guard let uid = Auth.auth().currentUser?.uid else {
-            errorMessage = "ユーザーが見つかりません。"
-            return
-        }
-        
-        let userRef = db.collection("users").document(uid)
-        
-        userRef.getDocument { (document, error) in
-            // 【修正点】ここから下の完了ハンドラ全体をTaskとMainActor.runで囲む
-            Task {
-                await MainActor.run {
-                    if let error = error {
-                        self.errorMessage = "プロフィールの取得に失敗しました: \(error.localizedDescription)"
-                        return
-                    }
-                    
-                    // ドキュメントからデータをUserProfile構造体にデコード（変換）
-                    let result = Result {
-                        try document?.data(as: UserProfile.self)
-                    }
-                    
-                    switch result {
-                    case .success(let profile):
-                        self.userProfile = profile
-                    case .failure(let error):
-                        self.errorMessage = "データのデコードに失敗しました: \(error.localizedDescription)"
-                    }
-                }
-            }
-        }
-    }
+    // --- 統計関連 (オプショナル型) ---
+    let longest: TimeInterval?
+    let sum_all: TimeInterval?
+    let sum_week: TimeInterval?
+    
+    // --- その他 (オプショナル型) ---
+    let fcmToken: String?
+    let friends: [String]?
+    let bio:String?
 }

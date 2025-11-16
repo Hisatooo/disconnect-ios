@@ -21,6 +21,20 @@ struct SettingsView: View {
                     Text("設定画面")
                         .foregroundColor(.white)
                 }
+                NavigationLink {
+                                    // ★ 3. 遷移先（Test1.swift のビュー）を指定
+                                    Test1View()
+                                } label: {
+                                    // ★ 4. ボタンの見た目を定義
+                                    Text("テストページへ移動する")
+                                        .padding()
+                                        .background(Color.blue)
+                                        .foregroundColor(.white)
+                                        .cornerRadius(10)
+                                }
+                            
+                
+                
                 .navigationTitle("設定")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -31,6 +45,8 @@ struct SettingsView: View {
                     }
                 }
                 .toolbarColorScheme(.dark, for: .navigationBar)
+                
+                
             }
         }
     }

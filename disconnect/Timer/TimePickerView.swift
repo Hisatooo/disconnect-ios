@@ -31,3 +31,29 @@ struct TimePickerView: View {
         .frame(height: 200)
     }
 }
+
+#Preview {
+    // プレビューのためだけに、状態を保持するラッパーViewを定義する
+    struct PreviewWrapper: View {
+        @State private var hours = 10
+        @State private var minutes = 30
+        
+        var body: some View {
+            VStack {
+                Text("選択中の時間: \(hours)時 \(minutes)分")
+                    .foregroundColor(.white)
+                    .padding()
+                
+                TimePickerView(
+                    selectedHours: $hours, // $を付けてBindingを渡す
+                    selectedMinutes: $minutes
+                )
+            }
+            .padding()
+            .background(Color.black)
+        }
+    }
+    
+    // そのラッパーViewをプレビューとして返す
+    return PreviewWrapper()
+}
