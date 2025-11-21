@@ -2,3 +2,5 @@
 # Xcode
 *.xcuserdata/
 *.xcworkspace/xcshareddata/
+*.xcuserdatad
+*.xcuserdata
