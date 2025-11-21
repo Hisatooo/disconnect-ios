@@ -19,6 +19,9 @@ class ScreenTimeManager: ObservableObject {
     let userDefaultsKey = "ScreenTimeSelection" // App Group内で使うキー名
     private var cancellables = Set<AnyCancellable>()
     
+    // シールド設定を管理するストア
+    private let store = ManagedSettingsStore()
+    
     init() {
         loadSelection()
         
@@ -33,7 +36,6 @@ class ScreenTimeManager: ObservableObject {
     // MARK: - 選択アプリの保存と読み込み (App Group対応)
 
     private func loadSelection() {
-        // ★ 修正点: App Groupの共有UserDefaultsから読み込む
         if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName),
            let data = userDefaults.data(forKey: userDefaultsKey) {
             
@@ -50,7 +52,6 @@ class ScreenTimeManager: ObservableObject {
     }
     
     private func saveSelection(selection: FamilyActivitySelection) {
-        // ★ 修正点: App Groupの共有UserDefaultsに保存する
         if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
             let encoder = JSONEncoder()
             if let encoded = try? encoder.encode(selection) {
@@ -69,7 +70,7 @@ class ScreenTimeManager: ObservableObject {
         try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
     }
     
-    // MARK: - スケジュールロック (新規追加)
+    // MARK: - スケジュールロック
     
     /// Firebaseから受け取ったスケジュールで、未来のロックをOSに登録する
     func scheduleRestriction(startTime: Date, endTime: Date) {
@@ -89,7 +90,6 @@ class ScreenTimeManager: ObservableObject {
             repeats: false
         )
         
-        // 保存されている 'selection' を使う
         let event = DeviceActivityEvent(
             applications: selection.applicationTokens,
             categories: selection.categoryTokens,
@@ -98,8 +98,13 @@ class ScreenTimeManager: ObservableObject {
         )
         
         do {
-            // ★ 修正点: ".scheduled" という名前で監視を開始
             try center.startMonitoring(.scheduled, during: schedule, events: [.activity: event])
+            
+            // 【修正箇所1】 .specific() で包むことでエラーを解消
+            store.shield.applications = selection.applicationTokens
+            store.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
+            store.shield.webDomains = selection.webDomainTokens
+            
             print("ScreenTimeのスケジュール登録に成功しました。")
             print("開始: \(startTime), 終了: \(endTime)")
         } catch {
@@ -107,7 +112,7 @@ class ScreenTimeManager: ObservableObject {
         }
     }
 
-    // MARK: - 手動ロック (既存コードの修正)
+    // MARK: - 手動ロック
     
     /// 「今すぐ」手動でロックを開始する
     func startRestriction(durationInMinutes: Int) {
@@ -133,21 +138,24 @@ class ScreenTimeManager: ObservableObject {
         )
         
         do {
-            // ★ 修正点: ".manual" という名前で監視を開始
             try center.startMonitoring(.manual, during: schedule, events: [.activity: event])
-            print("ScreenTimeの手動監視を開始しました。")
+            
+            // 【修正箇所2】 手動ロックにもシールド適用処理を追加（これが無いとロックされません）
+            store.shield.applications = selection.applicationTokens
+            store.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
+            store.shield.webDomains = selection.webDomainTokens
+            
+            print("ScreenTimeの手動監視を開始し、シールドを適用しました。")
         } catch {
             print("ScreenTimeの手動監視の開始に失敗しました: \(error)")
         }
     }
     
-    // MARK: - 監視停止 (既存コードの修正)
+    // MARK: - 監視停止
     
     func stopRestriction() {
-        // ★ 修正点: 手動とスケジュールの両方の監視を停止する
         center.stopMonitoring([.manual, .scheduled])
         
-        let store = ManagedSettingsStore()
         store.shield.applications = nil
         store.shield.applicationCategories = nil
         store.shield.webDomains = nil
