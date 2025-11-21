@@ -11,8 +11,8 @@ struct UserProfile: Codable, Identifiable { // ◀︎ Identifiable を追加
     let created_at: Timestamp
     let email: String
     let icon_url: String
-    let age: Int
-    let country: String
+    let age: Int?
+    let country: String? //ここはオプショナルじゃなくていいかも
     
     
     // --- タイマー関連 (オプショナル型) ---
