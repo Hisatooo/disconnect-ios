@@ -1,16 +1,12 @@
 import SwiftUI
 
-// ViewModelはプレースホルダーとしてView内に定義
-class NotificationViewModel: ObservableObject {
-    @Published var notifications: [NotificationItem] = DummyData.notifications
-}
-
 struct NotificationView: View {
+    // 外部ファイル(NotificationViewModels.swift)にある本物のViewModelを使用
     @StateObject private var viewModel = NotificationViewModel()
     
     var body: some View {
         ZStack {
-            // 背景色を指定
+            // 背景色を指定 (Extension等で定義されている前提)
             Color.appBackground.ignoresSafeArea()
             
             // 通知がない場合の表示
@@ -40,6 +36,7 @@ struct NotificationView: View {
         VStack(spacing: 0) {
             switch item.type {
             case .message(let user, let message):
+                // userは UserProfile 型になっています
                 MessageNotificationRow(user: user, message: message)
                 
             case .follow(let user, let isFollowed):

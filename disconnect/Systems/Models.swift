@@ -1,40 +1,57 @@
 import Foundation
 import FirebaseFirestore
 
-// Firestoreの"users"コレクションのドキュ-メントに対応するモデル
-struct User: Identifiable, Codable, Hashable {
+// MARK: - UserProfile Model
+// ここで定義を一元管理します
+struct UserProfile: Codable, Identifiable, Hashable {
     @DocumentID var id: String?
-    var userName: String
-    var profileImageURL: String?
+    let display_name: String
+    let created_at: Timestamp
+    let email: String
+    let icon_url: String
+    
+    // オプショナル項目
+    let age: Int?
+    let country: String?
+    
+    // タイマー関連
+    let startTime: Timestamp?
+    let lastUpdated: Timestamp?
+    let TuneTime: Timestamp?
+    
+    // 統計関連
+    let longest: TimeInterval?
+    let sum_all: TimeInterval?
+    let sum_week: TimeInterval?
+    
+    // その他
+    let fcmToken: String?
+    let friends: [String]?
+    let bio: String?
 }
 
-// Firestoreの"posts"コレクションのドキュメントに対応するモデル
+// MARK: - Post Model
+// HomeViewなどで使用するPostモデルもここに定義します
 struct Post: Identifiable, Codable, Hashable {
     @DocumentID var id: String?
     
-    // Firestoreのフィールド名に合わせてプロパティ名を変更
     var body: String
     var like: Int
     var userID: String
-    
-    // Swiftの命名規則に合わせてプロパティ名を変更 (P -> p)
     var postDate: Timestamp
     
-    // ViewModelでユーザー情報を後から格納するためのプロパティ
-    var author: User?
+    // UserProfile型のauthorを持つようにします
+    var author: UserProfile?
 
-    // CodingKeysを使用して、Swiftのプロパティ名とFirestoreのフィールド名を対応付け
     enum CodingKeys: String, CodingKey {
         case id
         case body
         case like
         case userID
-        case postDate = "Posts" // "Posts" というフィールド名を postDate プロパティに紐付ける
-        // author はFirestoreとの間で直接エンコード/デコードしないので含めない
+        case postDate = "Posts" // Firestoreのフィールド名に合わせる
+        // authorは除外
     }
     
-    // Hashableへの準拠を明確にする
-    // authorは後から代入される可変プロパティの可能性があるため、idのみで比較する
     static func == (lhs: Post, rhs: Post) -> Bool {
         return lhs.id == rhs.id
     }
