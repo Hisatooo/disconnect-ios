@@ -4,3 +4,5 @@
 *.xcworkspace/xcshareddata/
 *.xcuserdatad
 *.xcuserdata
+.DS_Store
+*.xcuserstate

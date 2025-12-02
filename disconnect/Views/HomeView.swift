@@ -121,7 +121,7 @@ struct PostRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     // 投稿者名。authorがまだ読み込まれていない場合も考慮
-                    Text(post.author?.userName ?? "読み込み中...")
+                    Text(post.author?.display_name ?? "読み込み中...")
                         .fontWeight(.bold)
                     
                     // 投稿からの経過時間
