@@ -6,3 +6,7 @@
 *.xcuserdata
 .DS_Store
 *.xcuserstate
+.vscode/
+.jsconfig
+
+.jsconfig.json
