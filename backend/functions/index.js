@@ -15,10 +15,11 @@ initializeApp();
 exports.sendNewMessageNotification = onDocumentCreated(
     "chats/{chatId}/messages/{messageId}",
     async (event) => {
-      // ... (前半部分は変更なし) ...
       const newMessage = event.data.data();
+      if (!newMessage) return;
+
       const senderId = newMessage.senderId;
-      const senderName = newMessage.senderName;
+      const senderName = newMessage.senderName || "誰か";
       const messageText = newMessage.text;
       const chatId = event.params.chatId;
 
@@ -36,9 +37,6 @@ exports.sendNewMessageNotification = onDocumentCreated(
         return;
       }
 
-      // --- ▼ここからが変更部分▼ ---
-
-      // 5. 受信者の'tokens'サブコレクションから全てのトークンドキュメントを取得
       const tokensSnapshot = await getFirestore()
           .collection("users").doc(recipientId)
           .collection("tokens").get();
@@ -48,38 +46,151 @@ exports.sendNewMessageNotification = onDocumentCreated(
         return;
       }
 
-      // 取得したドキュメントID（＝FCMトークン）をリストに格納
       const recipientTokens = tokensSnapshot.docs.map((doc) => doc.id);
 
-      // --- ▲ここまでが変更部分▲ ---
-
-      // 6. プッシュ通知のペイロードを作成
-      const payload = {
+      // ★修正箇所: iOS専用設定 (Android設定を削除)
+      const message = {
+        tokens: recipientTokens,
         notification: {
           title: `${senderName}さんから新着メッセージ`,
           body: messageText,
-          sound: "default",
-          badge: "1",
         },
         data: {
           chatId: chatId,
         },
+        // iOS用設定 (APNs)
+        apns: {
+          payload: {
+            aps: {
+              sound: "default",
+              badge: 1,
+            },
+          },
+        },
       };
 
-      // 7. 取得した全てのトークン宛にプッシュ通知を送信
       try {
-        // sendToDeviceではなく、複数のトークンに送れるsendMulticastを使用
-        const response = await getMessaging().sendEachForMulticast({
-          tokens: recipientTokens,
-          notification: payload.notification,
-          data: payload.data,
-        });
+        const response = await getMessaging().sendEachForMulticast(message);
+
+        if (response.failureCount > 0) {
+          response.responses.forEach((resp, idx) => {
+            if (!resp.success) {
+              logger.error(
+                  `[Message] 送信失敗 (Token: ${recipientTokens[idx]}):`,
+                  resp.error,
+              );
+            }
+          });
+        }
+
         logger.log(
-            "プッシュ通知を正常に送信しました:",
-            `${response.successCount}件成功`,
+            "メッセージ通知送信完了:",
+            `成功: ${response.successCount}件, 失敗: ${response.failureCount}件`,
         );
       } catch (error) {
-        logger.error("プッシュ通知の送信に失敗しました:", error);
+        logger.error("メッセージ通知の送信処理でエラーが発生:", error);
+      }
+    },
+);
+
+/**
+ * Firestoreの 'users/{userId}/notifications/{notificationId}' に
+ * 通知ドキュメントが作成されたときにトリガーされる関数
+ */
+exports.sendAppNotification = onDocumentCreated(
+    "users/{userId}/notifications/{notificationId}",
+    async (event) => {
+      const notificationData = event.data.data();
+      const recipientId = event.params.userId;
+
+      if (!notificationData) {
+        logger.log("通知データが空です。");
+        return;
+      }
+
+      let title = notificationData.abstract;
+      const body = notificationData.main;
+      const type = notificationData.type || "system";
+      const senderName = notificationData.senderName || "誰か";
+
+      if (!title) {
+        switch (type) {
+          case "message":
+            title = `${senderName}さんからメッセージ`;
+            break;
+          case "friend_request":
+            title = "フレンド申請";
+            break;
+          case "like":
+            title = "いいねされました";
+            break;
+          case "reply":
+            title = "返信がありました";
+            break;
+          case "system":
+            title = "お知らせ";
+            break;
+          default:
+            title = "新着通知";
+        }
+      }
+
+      const tokensSnapshot = await getFirestore()
+          .collection("users").doc(recipientId)
+          .collection("tokens").get();
+
+      if (tokensSnapshot.empty) {
+        logger.log("FCMトークンが見つかりません:", recipientId);
+        return;
+      }
+
+      const recipientTokens = tokensSnapshot.docs.map((doc) => doc.id);
+
+      // ★修正箇所: iOS専用設定 (Android設定を削除)
+      const soundSetting = notificationData.withsound ? "default" : undefined;
+
+      const message = {
+        tokens: recipientTokens,
+        notification: {
+          title: title,
+          body: body,
+        },
+        data: {
+          type: type,
+          notificationId: event.params.notificationId,
+          senderUid: notificationData.senderUid || "",
+        },
+        // iOS用設定 (APNs)
+        apns: {
+          payload: {
+            aps: {
+              sound: soundSetting,
+              badge: 1,
+            },
+          },
+        },
+      };
+
+      try {
+        const response = await getMessaging().sendEachForMulticast(message);
+
+        if (response.failureCount > 0) {
+          response.responses.forEach((resp, idx) => {
+            if (!resp.success) {
+              logger.error(
+                  `[AppNotification] 送信失敗 (Token: ${recipientTokens[idx]}):`,
+                  resp.error,
+              );
+            }
+          });
+        }
+
+        logger.log(
+            "アプリ通知送信完了:",
+            `成功: ${response.successCount}件, 失敗: ${response.failureCount}件`,
+        );
+      } catch (error) {
+        logger.error("アプリ通知の送信処理でエラーが発生:", error);
       }
     },
 );
