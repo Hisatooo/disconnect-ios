@@ -1,7 +1,7 @@
-// ContentView.swift (修正版)
+// Views/ContentView.swift
 import SwiftUI
 
-// MARK: - Main View with Tab Navigation
+// MARK: - 3. Main ContentView
 struct ContentView: View {
     // AuthViewModelのインスタンスを生成し、ログイン状態を監視
     @StateObject private var authViewModel = AuthViewModel()
@@ -10,7 +10,7 @@ struct ContentView: View {
     @StateObject private var timerViewModel = TimerViewModel()
     @StateObject private var screenTimeManager = ScreenTimeManager()
     
-    // --- ▼▼▼ 1. UIStateModelをここで生成し、所有する ▼▼▼ ---
+    // UIの状態管理
     @StateObject private var uiState = UIStateModel()
     
     @State private var selectedTab: Tab = .tuneout
@@ -23,35 +23,42 @@ struct ContentView: View {
             // 2. プロフィール情報の有無をチェック
             if let profileExists = authViewModel.userProfileExists {
                 if profileExists {
-                    // プロフィールが存在する場合 -> メインのタブ画面へ
+                    // プロフィールが存在する場合 -> メイン画面
+                    
                     ZStack(alignment: .bottom) {
+                        // ▼ メインコンテンツ
                         Group {
-                            // --- ▼▼▼ ★ 修正点 1 ★ ▼▼▼ ---
-                            // 各Viewに個別に environmentObject(uiState) を渡す
                             switch selectedTab {
                             case .home:
                                 HomeView()
                                     .environmentObject(uiState)
                             case .friends:
                                 FriendsView()
-                                    .environmentObject(uiState) // ◀︎ これを追加
+                                    .environmentObject(uiState)
                             case .tuneout:
                                 TuneOutView()
                                     .environmentObject(uiState)
                             case .messages:
                                 ChatListView()
-                                    .environmentObject(uiState) // ◀︎ これも個別に設定
+                                    .environmentObject(uiState)
                             case .profile:
                                 ProfileView()
                                     .environmentObject(uiState)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                        // --- ▼▼▼ 2. isTabBarHiddenがfalseの場合のみタブバーを表示 ▼▼▼ ---
+                        // タブバーが浮いているため、コンテンツを画面下端まで広げる
+                        .ignoresSafeArea(edges: .bottom)
+                        
+                        // ▼▼▼ リキッドグラス・タブバー ▼▼▼
+                        // 定義はItems.swiftにあるため、呼び出すだけでOK
                         if !uiState.isTabBarHidden {
-                            CustomTabBar(selectedTab: $selectedTab, isSessionActive: $timerViewModel.isTimerActive)
-                                .transition(.move(edge: .bottom).animation(.easeInOut(duration: 0.3)))
+                            LiquidGlassTabBar(
+                                selectedTab: $selectedTab,
+                                isSessionActive: timerViewModel.isTimerActive
+                            )
+                            .transition(.move(edge: .bottom).animation(.easeInOut(duration: 0.3)))
+                            .zIndex(1) // コンテンツより手前に表示
                         }
                     }
                     .background(Color.black.edgesIgnoringSafeArea(.all))
@@ -59,17 +66,14 @@ struct ContentView: View {
                     .environmentObject(authViewModel)
                     .environmentObject(timerViewModel)
                     .environmentObject(screenTimeManager)
-                    // --- ▼▼▼ ★ 修正点 2 ★ ▼▼▼ ---
-                    // グローバルな .environmentObject(uiState) は削除 (個別に渡すため)
-                    // .environmentObject(uiState) // ◀︎ この行を削除
-
+                    
                 } else {
-                    // プロフィールが存在しない場合 -> プロフィール作成画面へ
+                    // プロフィール未作成の場合 -> 作成画面
                     CreateProfileView()
                         .environmentObject(authViewModel)
                 }
             } else {
-                // まだチェック中の場合 -> ローディング画面を表示
+                // プロフィール確認中 -> ローディング画面
                 ZStack {
                     Color.black.edgesIgnoringSafeArea(.all)
                     ProgressView()
@@ -81,21 +85,16 @@ struct ContentView: View {
             }
             
         } else {
-            // 未ログインの場合 -> ログイン画面へ
+            // 未ログインの場合 -> ログイン画面
             LoginView()
                 .environmentObject(authViewModel)
         }
     }
 }
 
-// (ContentView_Previews と Tab enumの定義は変更なしと仮定)
-
+// MARK: - Preview
 struct ContentView_Previews: PreviewProvider {
-
     static var previews: some View {
-
         ContentView()
-
     }
-
 }

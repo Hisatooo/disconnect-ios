@@ -48,7 +48,8 @@ exports.sendNewMessageNotification = onDocumentCreated(
 
       const recipientTokens = tokensSnapshot.docs.map((doc) => doc.id);
 
-      // ★修正箇所: iOS専用設定 (Android設定を削除)
+      // メッセージ通知のペイロード作成
+      // chatId を contentID としても送信し、アプリ側の処理を統一します
       const message = {
         tokens: recipientTokens,
         notification: {
@@ -56,7 +57,10 @@ exports.sendNewMessageNotification = onDocumentCreated(
           body: messageText,
         },
         data: {
+          type: "message",
+          contentID: chatId, // アプリ側で統一的にアクセスできるよう contentID にも入れる
           chatId: chatId,
+          // 後方互換のため残す
         },
         // iOS用設定 (APNs)
         apns: {
@@ -113,6 +117,10 @@ exports.sendAppNotification = onDocumentCreated(
       const type = notificationData.type || "system";
       const senderName = notificationData.senderName || "誰か";
 
+      // 遷移先ID (contentID) の取得
+      const contentID = notificationData.contentID || "";
+
+      // タイトルの自動補完
       if (!title) {
         switch (type) {
           case "message":
@@ -130,6 +138,9 @@ exports.sendAppNotification = onDocumentCreated(
           case "system":
             title = "お知らせ";
             break;
+          case "global_lock":
+            title = "アプリ利用制限のお知らせ";
+            break;
           default:
             title = "新着通知";
         }
@@ -146,8 +157,21 @@ exports.sendAppNotification = onDocumentCreated(
 
       const recipientTokens = tokensSnapshot.docs.map((doc) => doc.id);
 
-      // ★修正箇所: iOS専用設定 (Android設定を削除)
       const soundSetting = notificationData.withsound ? "default" : undefined;
+
+      // データペイロードの構築
+      // contentIDを必須としつつ、将来のロック機能用パラメータも含める
+      const dataPayload = {
+        type: type,
+        notificationId: event.params.notificationId,
+        senderUid: notificationData.senderUid || "",
+        contentID: contentID, // ここで送信
+        // アプリロック機能用のパラメータがあれば含める (文字列に変換して送信)
+        lockDuration: notificationData.lockDuration ?
+          String(notificationData.lockDuration) : "",
+        scheduledTime: notificationData.scheduledTime ?
+          String(notificationData.scheduledTime) : "",
+      };
 
       const message = {
         tokens: recipientTokens,
@@ -155,11 +179,7 @@ exports.sendAppNotification = onDocumentCreated(
           title: title,
           body: body,
         },
-        data: {
-          type: type,
-          notificationId: event.params.notificationId,
-          senderUid: notificationData.senderUid || "",
-        },
+        data: dataPayload,
         // iOS用設定 (APNs)
         apns: {
           payload: {

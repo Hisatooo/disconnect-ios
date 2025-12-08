@@ -8,5 +8,5 @@
 *.xcuserstate
 .vscode/
 .jsconfig
-
+./backend/.vscode
 .jsconfig.json

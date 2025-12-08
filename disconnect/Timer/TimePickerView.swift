@@ -15,7 +15,7 @@ struct TimePickerView: View {
 
             // UIKitピッカーとコロンをHStackで配置
             HStack(spacing: 0) {
-                // 新しく作ったCustomPickerViewを呼び出す
+                // CustomPickerViewを呼び出す
                 CustomPickerView(
                     selectedHour: $selectedHours,
                     selectedMinute: $selectedMinutes
@@ -29,6 +29,9 @@ struct TimePickerView: View {
                 .foregroundColor(.white)
         }
         .frame(height: 200)
+        // ★ 追加: 時間が変わるたびに「カチッ」という触覚フィードバック (.selection) を発生
+        .sensoryFeedback(.selection, trigger: selectedHours)
+        .sensoryFeedback(.selection, trigger: selectedMinutes)
     }
 }
 
@@ -45,7 +48,7 @@ struct TimePickerView: View {
                     .padding()
                 
                 TimePickerView(
-                    selectedHours: $hours, // $を付けてBindingを渡す
+                    selectedHours: $hours,
                     selectedMinutes: $minutes
                 )
             }
