@@ -121,6 +121,7 @@
 			membershipExceptions = (
 				Systems/Extensions.swift,
 				Timer/ScreenTimeManager.swift,
+				"手書き風アプリアイコン.png",
 			);
 			target = B2E8A3772E6E17850052885C /* MonitorExtention */;
 		};
