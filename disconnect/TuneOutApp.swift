@@ -4,42 +4,42 @@ import FirebaseCore
 // MARK: - Main App Structure
 @main
 struct TuneOutApp: App {
-    // @UIApplicationDelegateAdaptor を使って、"Systems/AppDelegate.swift" ファイルで定義されている
-    // AppDelegateクラスをSwiftUIのライフサイクルに接続します。
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     
-    // ★追加: NavigationManagerの状態を監視するためのStateObject
-    // これにより、AppDelegateからの指示で画面遷移が発生した際にViewが反応できます
+    // NavigationManagerの状態管理
     @StateObject private var navManager = NavigationManager.shared
+    
+    // ★追加 1: ここで UIStateModel を初期化します
+    // これによりアプリが起動している間ずっとこのインスタンスが保持されます
+    @StateObject private var uiState = UIStateModel()
     
     var body: some Scene {
         WindowGroup {
-            // ★変更: NavigationStackで全体を包み、パスをバインドします
             NavigationStack(path: $navManager.path) {
                 
                 ContentView()
-                    // ▼▼▼ ここで画面遷移先を定義します ▼▼▼
-                    // AppDestinationのケースに応じて、表示するViewを切り替えます
                     .navigationDestination(for: AppDestination.self) { destination in
                         switch destination {
                         case .chat(let chatId):
-                            // メッセージ通知などから遷移
-                            // ※実際には ChatView(chatId: chatId) のように実装してください
-                            Text("チャット画面 (ID: \(chatId))")
+                            // 実際のChatViewの実装に合わせて修正してください
+                            // 例: ChatView(chatId: chatId)
+                             Text("チャット画面 (ID: \(chatId))")
                             
                         case .profile(let userId):
-                            // ユーザープロフィールへ遷移
-                            // ※実際には ProfileView(userId: userId) のように実装してください
-                            Text("プロフィール画面 (ID: \(userId))")
+                             Text("プロフィール画面 (ID: \(userId))")
                             
                         case .notificationList:
-                            // 通知一覧画面へ遷移
                             NotificationView()
                         }
                     }
             }
-            // 子Viewからも navManager にアクセスできるようにしておくと便利です
+            // 環境オブジェクトとして navManager を注入
             .environmentObject(navManager)
+            
+            // ★追加 2: ここで uiState を注入します
+            // これにより、NavigationStack内のすべての画面（ContentView, ChatViewなど）で
+            // @EnvironmentObject として uiState を安全に参照できるようになります
+            .environmentObject(uiState)
         }
     }
 }

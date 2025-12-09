@@ -3,36 +3,27 @@ import FamilyControls
 import DeviceActivity
 import ManagedSettings
 
-// MARK: - UI Components
+// MARK: - UI Components (以前と同じものはそのまま維持)
 
-/// アプリで使用するカスタムカラーの定義
 extension Color {
-    // FriendsView側で定義されている場合は重複するためコメントアウトまたは削除
-    // static let cardBackground = Color(red: 28/255, green: 28/255, blue: 30/255)
-    
-    // FriendsViewで定義されていない色のみ定義
     static let textMain = Color(red: 226/255, green: 226/255, blue: 226/255)
-    static let textSub = Color(red: 161/255, green: 161/255, blue: 170/255) // gray-400
+    static let textSub = Color(red: 161/255, green: 161/255, blue: 170/255)
 }
 
-/// 予約済みセッションを表示するカード
 struct ScheduledSessionCard: View {
-    // TimerViewModel側で定義されたScheduledSessionを使用
     let session: ScheduledSession
-    let onJoin: () -> Void      // 参加ボタンのアクション
-    let onCancel: () -> Void    // 閉じるボタンのアクション
+    let onJoin: () -> Void
+    let onCancel: () -> Void
     
     var body: some View {
         VStack(spacing: 12) {
-            // 上段: 情報と閉じるボタン
             HStack {
-                // テキスト情報
                 VStack(alignment: .leading, spacing: 4) {
                     Text("RESERVED: \(session.startTimeString)")
                         .font(.caption)
                         .fontWeight(.bold)
                         .foregroundColor(Color.indigo.opacity(0.8))
-                        .tracking(1) // letter-spacing
+                        .tracking(1)
                     
                     Text(session.title)
                         .font(.headline)
@@ -43,10 +34,7 @@ struct ScheduledSessionCard: View {
                         .font(.subheadline)
                         .foregroundColor(Color.textSub)
                 }
-                
                 Spacer()
-                
-                // 閉じるボタン
                 Button(action: onCancel) {
                     Image(systemName: "xmark")
                         .foregroundColor(Color.indigo.opacity(0.6))
@@ -56,8 +44,6 @@ struct ScheduledSessionCard: View {
                         .clipShape(Circle())
                 }
             }
-            
-            // 下段: 参加ボタン
             Button(action: onJoin) {
                 HStack {
                     Image(systemName: "calendar.badge.clock")
@@ -75,32 +61,27 @@ struct ScheduledSessionCard: View {
         .background(Color.indigo.opacity(0.15))
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.indigo.opacity(0.5), lineWidth: 1) // border-indigo-500/50
+                .stroke(Color.indigo.opacity(0.5), lineWidth: 1)
         )
         .cornerRadius(16)
     }
 }
 
-/// アプリ選択セクション（横スクロール表示対応）
 struct BlockedAppsSection: View {
     @ObservedObject var screenTimeManager: ScreenTimeManager
     let onTapManage: () -> Void
     
     var body: some View {
         VStack(spacing: 0) {
-            // ヘッダー
             HStack {
                 Text("Blocked Apps")
                     .font(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundColor(.white)
-                
                 Spacer()
-                
                 let count = screenTimeManager.selection.applicationTokens.count +
                             screenTimeManager.selection.categoryTokens.count +
                             screenTimeManager.selection.webDomainTokens.count
-                
                 Text("\(count) selected")
                     .font(.caption)
                     .foregroundColor(Color.textSub)
@@ -108,30 +89,25 @@ struct BlockedAppsSection: View {
             .padding(.horizontal, 16)
             .padding(.top, 16)
             
-            // アイコンリスト（横スクロール）
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    // 何も選択されていない場合のプレースホルダー
                     if screenTimeManager.selection.applicationTokens.isEmpty &&
                         screenTimeManager.selection.categoryTokens.isEmpty &&
                         screenTimeManager.selection.webDomainTokens.isEmpty {
-                        
                         Text("No apps selected")
                             .font(.caption)
                             .foregroundColor(Color.textSub.opacity(0.5))
                             .padding(.vertical, 12)
                             .padding(.leading, 4)
                     } else {
-                        // 選択されたアプリのアイコンを表示
                         ForEach(Array(screenTimeManager.selection.applicationTokens), id: \.self) { token in
                             Label(token)
-                                .labelStyle(.iconOnly) // アイコンのみ表示
-                                .scaleEffect(1.5) // サイズ調整
+                                .labelStyle(.iconOnly)
+                                .scaleEffect(1.5)
                                 .frame(width: 48, height: 48)
                                 .background(Color(white: 0.2))
                                 .cornerRadius(12)
                         }
-                        // カテゴリのアイコン（あれば）
                         ForEach(Array(screenTimeManager.selection.categoryTokens), id: \.self) { token in
                             Label(token)
                                 .labelStyle(.iconOnly)
@@ -150,25 +126,22 @@ struct BlockedAppsSection: View {
                 .background(Color.white.opacity(0.1))
                 .padding(.horizontal, 16)
             
-            // Manage Apps ボタン
             Button(action: onTapManage) {
                 HStack {
                     Text("Manage Apps")
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundColor(Color.textSub)
-                    
                     Spacer()
-                    
                     Image(systemName: "chevron.right")
                         .font(.system(size: 14))
                         .foregroundColor(Color.gray)
                 }
                 .padding(16)
-                .contentShape(Rectangle()) // タップ領域を広げる
+                .contentShape(Rectangle())
             }
         }
-        .background(Color(white: 0.11)) // cardBackgroundの代替
+        .background(Color(white: 0.11))
         .cornerRadius(20)
         .overlay(
             RoundedRectangle(cornerRadius: 20)
@@ -189,6 +162,9 @@ struct TuneOutView: View {
     @State private var selectedHours = 0
     @State private var selectedMinutes = 30
     @State private var isAuthorizationGiven = false
+    
+    // シェイクアニメーション用の状態変数
+    @State private var shakeAttempts: Int = 0
 
     // MARK: - Body
     
@@ -220,7 +196,6 @@ struct TuneOutView: View {
                     
                     // スクロールビュー開始
                     ScrollView(showsIndicators: false) {
-                        // 全ての要素をこのVStackにまとめる
                         VStack(spacing: 24) {
                             
                             // 2. 予約セッションカード
@@ -228,11 +203,7 @@ struct TuneOutView: View {
                                 ScheduledSessionCard(
                                     session: session,
                                     onJoin: {
-                                        // 1. スクリーンタイムのロック予約 (OS側)
                                         screenTimeManager.scheduleRestriction(startTime: session.startDate, endTime: session.endDate)
-                                        
-                                        // 2. タイマー画面への遷移とFirestore保存 (アプリ側)
-                                        // ★ ここでViewModelに追加したメソッドを呼び出します
                                         viewModel.joinScheduledSession(session: session)
                                     },
                                     onCancel: {
@@ -253,29 +224,25 @@ struct TuneOutView: View {
                             .padding(.horizontal, 16)
                             
                             // 4. タイムピッカーエリア
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 24)
-                                    .fill(Color(white: 0.11).opacity(0.5))
-                                    .frame(height: 120)
-                                
-                                TimePickerView(selectedHours: $selectedHours, selectedMinutes: $selectedMinutes)
-                                    .frame(height: 200)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.top, 20)
+                            // ※TimePickerView内部は最新の修正（CustomPickerView使用）が反映されている前提です
+                            TimePickerView(selectedHours: $selectedHours, selectedMinutes: $selectedMinutes)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 20)
                             
-                            // 5. スライドボタン (他の要素と同じスタック内に配置)
+                            // 5. スライドボタン
                             SlideToStartView(onThresholdReached: startSession)
                                 .padding(.horizontal, 20)
                                 .padding(.top, 20)
-                                .padding(.bottom, 120) // スクロール最下部の余白
-                            
+                                .padding(.bottom, 120)
+                                // シェイクエフェクト適用
+                                .modifier(ShakeEffect(animatableData: CGFloat(shakeAttempts)))
+                                .animation(.default, value: shakeAttempts)
                         }
                     }
                 }
             }
             
-            // ViewModelのToast表示用Bindingがある場合はここにOverlayなどを追加
+            // Toast表示
             if viewModel.showToast {
                 VStack {
                     Spacer()
@@ -302,7 +269,6 @@ struct TuneOutView: View {
             isPresented: $isPickerPresented,
             selection: $screenTimeManager.selection
         )
-        // iOS 17以降の構文
         .onChange(of: screenTimeManager.selection) { _, newSelection in
             print("Picker selection changed. \(newSelection.applicationTokens.count) apps selected.")
             Task {
@@ -320,11 +286,22 @@ struct TuneOutView: View {
     // MARK: - Private Methods
     
     private func startSession() {
-        guard selectedHours > 0 || selectedMinutes > 0 else {
-            print("set timer error: null or zero")
+        // バリデーション: 0時間0分の場合は開始しない
+        if selectedHours == 0 && selectedMinutes == 0 {
+            // シェイクアニメーション発火
+            withAnimation(.default) {
+                shakeAttempts += 1
+            }
+            
+            // 触覚フィードバック (Error)
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.error)
+            
+            print("Start blocked: 00:00 selected")
             return
         }
         
+        // 正常時の処理
         Task {
             let totalMinutes = (selectedHours * 60) + selectedMinutes
             viewModel.setTimer(durationInMinutes: totalMinutes)
