@@ -1,44 +1,35 @@
-//
-//  CustomPickerView.swift
-//  disconnect
-//
-//  Created by 牛嶋　叶志朗 on 2025/09/06.
-//
-
-
 import SwiftUI
 import UIKit
 
 struct CustomPickerView: UIViewRepresentable {
-    // SwiftUI側から選択された時間・分を受け取るためのBinding
     @Binding var selectedHour: Int
     @Binding var selectedMinute: Int
 
-    // MARK: - UIViewRepresentable Stubs
-
-    // UIKitのViewを生成し、初期設定を行う
     func makeUIView(context: Context) -> UIPickerView {
         let pickerView = UIPickerView()
         pickerView.dataSource = context.coordinator
         pickerView.delegate = context.coordinator
+        pickerView.backgroundColor = .clear
         return pickerView
     }
 
-    // SwiftUI側の状態が更新されたときに、UIKitのViewに反映させる
     func updateUIView(_ uiView: UIPickerView, context: Context) {
-        // 外部から値が変更された場合にピッカーの表示を更新
-        uiView.selectRow(selectedHour, inComponent: 0, animated: false)
-        uiView.selectRow(selectedMinute, inComponent: 1, animated: false)
+        // 外部からの変更反映
+        if uiView.selectedRow(inComponent: 0) != selectedHour {
+            uiView.selectRow(selectedHour, inComponent: 0, animated: false)
+        }
+        
+        let minuteRow = selectedMinute / 5
+        if uiView.selectedRow(inComponent: 1) != minuteRow {
+            uiView.selectRow(minuteRow, inComponent: 1, animated: false)
+        }
     }
 
-    // Coordinator（デリゲート役）を生成する
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
 
     // MARK: - Coordinator
-    
-    // UIPickerViewのデータソースとデリゲートの役割を担うクラス
     class Coordinator: NSObject, UIPickerViewDataSource, UIPickerViewDelegate {
         var parent: CustomPickerView
 
@@ -46,57 +37,61 @@ struct CustomPickerView: UIViewRepresentable {
             self.parent = parent
         }
 
-        // --- UIPickerViewDataSource ---
-        
-        // ピッカーの列（コンポーネント）の数を返す
         func numberOfComponents(in pickerView: UIPickerView) -> Int {
-            return 2 // 時間と分の2列
+            return 2
         }
 
-        // 各列の行の数を返す
         func pickerView(_ pickerView: UIPickerView, numberOfRowsInComponent component: Int) -> Int {
-            switch component {
-            case 0:
-                return 24 // 時間は0-23
-            case 1:
-                return 60 // 分は0-59
-            default:
-                return 0
-            }
+            return component == 0 ? 24 : 12
+        }
+        
+        // MARK: - Layout
+        
+        func pickerView(_ pickerView: UIPickerView, widthForComponent component: Int) -> CGFloat {
+            return 60 // 数字部分の幅
         }
 
-        // --- UIPickerViewDelegate ---
+        func pickerView(_ pickerView: UIPickerView, rowHeightForComponent component: Int) -> CGFloat {
+            return 44 // 行の高さ
+        }
 
-        // 各行に表示するViewをカスタマイズする (★ここが重要★)
+        // MARK: - View
+        
         func pickerView(_ pickerView: UIPickerView, viewForRow row: Int, forComponent component: Int, reusing view: UIView?) -> UIView {
-            let label = UILabel()
+            let label = (view as? UILabel) ?? UILabel()
             
-            // 時間と分で表示形式を調整
-            if component == 0 {
-                label.text = "\(row)"
-            } else {
-                label.text = String(format: "%02d", row)
-            }
+            let value = (component == 0) ? row : row * 5
+            label.text = String(format: "%02d", value)
             
-            label.textColor = .white // 👈 文字色を白に設定
+            label.textColor = .white
             label.textAlignment = .center
-            label.font = .systemFont(ofSize: 24, weight: .bold)
+            label.font = .systemFont(ofSize: 28, weight: .semibold)
+            label.backgroundColor = .clear
             
             return label
         }
 
-        // ユーザーがピッカーの行を選択したときに呼ばれる
+        // MARK: - Selection Handling
+
         func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
-            if component == 0 {
-                parent.selectedHour = row // 時間のBindingを更新
-            } else {
-                parent.selectedMinute = row // 分のBindingを更新
+            // 変数に入れ直さず、直接計算してチェックする方式に変更
+            
+            // 1. 選択された「時」を取得
+            let hour = pickerView.selectedRow(inComponent: 0)
+            
+            // 2. 選択された「分」を取得 (行番号 × 5)
+            let minute = pickerView.selectedRow(inComponent: 1) * 5
+            
+            // 3. 値が変わった場合のみ更新 (ログ抑制ガード)
+            // 00:00 -> 00:05 の補正処理は削除しました
+            
+            if parent.selectedHour != hour {
+                parent.selectedHour = hour
             }
-        }
-        
-        // 行の高さを設定
-        func pickerView(_ pickerView: UIPickerView, rowHeightForComponent component: Int) -> CGFloat {
-            return 40
+            
+            if parent.selectedMinute != minute {
+                parent.selectedMinute = minute
+            }
         }
     }
 }
