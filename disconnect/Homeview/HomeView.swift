@@ -4,7 +4,6 @@ import FirebaseAuth
 
 // MARK: - メイン画面
 struct HomeView: View {
-    // 別ファイルで定義されたHomeViewModelを利用
     @StateObject private var viewModel = HomeViewModel()
     @State private var selectedTabIndex = 0
     @State private var isShowingSettings = false
@@ -17,7 +16,7 @@ struct HomeView: View {
                     // カスタムタブバー
                     TopTabBarView(selectedTabIndex: $selectedTabIndex)
                     
-                    // タブコンテンツ（スワイプで切り替え可能）
+                    // タブコンテンツ
                     TabView(selection: $selectedTabIndex) {
                         TimelineView(
                             posts: viewModel.recommendedPosts,
@@ -35,16 +34,12 @@ struct HomeView: View {
                 .navigationTitle("Home")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    // 左上：設定ボタン
                     ToolbarItem(placement: .navigationBarLeading) {
-                        Button(action: {
-                            isShowingSettings = true
-                        }) {
+                        Button(action: { isShowingSettings = true }) {
                             Image(systemName: "gearshape.fill")
                                 .foregroundColor(.white)
                         }
                     }
-                    // 右上：通知ボタン
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
                         NavigationLink(destination: NotificationView()) {
                             Image(systemName: "bell")
@@ -53,14 +48,12 @@ struct HomeView: View {
                 }
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .sheet(isPresented: $isShowingSettings) {
-                    SettingsView() // 設定画面（別ファイル）
+                    SettingsView()
                 }
             }
             
-            // 右下の新規投稿ボタン（フローティング）
-            Button(action: {
-                isShowingPostComposer = true
-            }) {
+            // 新規投稿ボタン
+            Button(action: { isShowingPostComposer = true }) {
                 Image(systemName: "plus")
                     .font(.title.weight(.semibold))
                     .padding()
@@ -70,11 +63,10 @@ struct HomeView: View {
                     .shadow(color: .blue.opacity(0.5), radius: 10, y: 5)
             }
             .padding()
-            .padding(.bottom, 60) // タブバーの高さ分調整
+            .padding(.bottom, 60)
         }
-        // 新規投稿画面をシートで表示
         .sheet(isPresented: $isShowingPostComposer) {
-            PostComposerView() // 別ファイルで定義
+            PostComposerView()
         }
     }
 }
@@ -92,15 +84,13 @@ struct TimelineView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(posts) { post in
-                            // 個別の投稿セル
-                            PostRowView(post: post)
+                            PostRowView(post: post, viewModel: viewModel)
                                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
                             
                             Divider()
                                 .background(Color.gray.opacity(0.3))
                         }
                         
-                        // 無限スクロール用のローディング表示
                         if viewModel.isLoadingMore {
                             HStack {
                                 Spacer()
@@ -111,9 +101,8 @@ struct TimelineView: View {
                             }
                         }
                     }
-                    .padding(.bottom, 80) // フローティングボタンと被らないように余白
+                    .padding(.bottom, 80)
                 }
-                // 引っ張って更新
                 .refreshable {
                     await viewModel.fetchAllData()
                 }
@@ -156,17 +145,19 @@ struct EmptyTimelineView: View {
 // MARK: - 投稿の行 (セル) ビュー
 struct PostRowView: View {
     let post: Post
+    @ObservedObject var viewModel: HomeViewModel
+    
     @State private var isLiked = false
     @State private var likeCount: Int
     @State private var isPressed = false
     
-    init(post: Post) {
+    init(post: Post, viewModel: HomeViewModel) {
         self.post = post
+        self.viewModel = viewModel
         _likeCount = State(initialValue: post.like)
     }
     
     var body: some View {
-        // タップでコメント詳細画面へ遷移
         NavigationLink(destination: CommentView(post: post)) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 12) {
@@ -177,24 +168,26 @@ struct PostRowView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         // ユーザー名と投稿日時
                         HStack(spacing: 6) {
-                            // 修正: Models.swiftに合わせて display_name を使用
                             Text(post.author?.display_name ?? "読み込み中...")
                                 .fontWeight(.bold)
                                 .foregroundColor(.white)
                                 .lineLimit(1)
                             
+                            Text("@\(post.author?.id ?? "")")
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                                .lineLimit(1)
+                            
                             Text("・")
                                 .foregroundColor(.gray)
                             
-                            // タイムスタンプを相対時間で表示
                             Text(post.postDate.dateValue(), style: .relative)
                                 .font(.subheadline)
                                 .foregroundColor(.gray)
                             
                             Spacer()
                             
-                            // メニューボタン（将来用）
-                            Button(action: { /* アクションシートなどを表示 */ }) {
+                            Button(action: { /* メニュー */ }) {
                                 Image(systemName: "ellipsis")
                                     .font(.system(size: 14))
                                     .foregroundColor(.gray)
@@ -210,37 +203,35 @@ struct PostRowView: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         
-                        // アクションボタン群（返信、リポスト、いいね、共有）
-                        HStack(spacing: 0) {
-                            // コメント数（Postモデルにないため一旦0固定）
+                        // ▼▼▼ 修正箇所: StringのExtensionメソッドを使用 ▼▼▼
+                        if let timeString = post.time, !timeString.isEmpty {
+                            DetoxTimeCard(
+                                // viewModel.formatTuneTime ではなく timeString.toTimeFormat() を呼び出す
+                                timeString: timeString.toTimeFormat()
+                            )
+                            .padding(.top, 8)
+                        }
+                        // ▲▲▲▲▲▲
+                        
+                        // リポスト削除・Likeを右寄せ
+                        HStack(alignment: .center) {
+                            // コメント
                             ActionButton(iconName: "bubble.left", count: 0, color: .gray, action: {})
-                                .frame(maxWidth: .infinity, alignment: .leading)
                             
-                            // リポスト数（未実装）
-                            ActionButton(iconName: "arrow.2.squarepath", count: 0, color: .gray, action: {})
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Spacer() // 右端に寄せる
                             
-                            // いいねボタン
+                            // いいね
                             LikeButton(isLiked: $isLiked, likeCount: $likeCount, onToggle: toggleLike)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            
-                            // 共有ボタン（未実装）
-                            Button(action: {}) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(.gray)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.top, 12)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .buttonStyle(PlainButtonStyle()) // NavigationLinkの標準ハイライトを無効化
-        .background(Color.white.opacity(isPressed ? 0.05 : 0)) // カスタムハイライト
+        .buttonStyle(PlainButtonStyle())
+        .background(Color.white.opacity(isPressed ? 0.05 : 0))
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in isPressed = true }
@@ -248,7 +239,6 @@ struct PostRowView: View {
         )
     }
     
-    // いいねのアクション
     private func toggleLike() {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
             isLiked.toggle()
@@ -256,7 +246,50 @@ struct PostRowView: View {
         }
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
         impactFeedback.impactOccurred()
-        // TODO: Firestoreへのいいね更新処理をここに実装
+    }
+}
+
+// MARK: - デトックス時間表示用カード
+struct DetoxTimeCard: View {
+    let timeString: String // "00:10"
+    
+    var body: some View {
+        HStack {
+            // 左側のアイコンとラベル
+            HStack(spacing: 8) {
+                Image(systemName: "clock")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.black)
+                    .frame(width: 24, height: 24)
+                    .background(Color.white.opacity(0.8))
+                    .clipShape(Circle())
+                
+                Text("前回のデトックス時間")
+                    .font(.footnote)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.white.opacity(0.9))
+            }
+            
+            Spacer()
+            
+            // 右側の時間表示
+            Text(timeString)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(.black)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.white)
+                .clipShape(Capsule())
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(hex: "2C3E50").opacity(0.8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                )
+        )
     }
 }
 
@@ -271,33 +304,36 @@ struct ProfileImageView: View {
                     switch phase {
                     case .success(let image):
                         image
-                            .resizable() // ここでリサイズ可能にする
-                            .interpolation(.medium) // 画質を少し落としてメモリ節約
+                            .resizable()
+                            .interpolation(.medium)
                             .aspectRatio(contentMode: .fill)
                             .clipShape(Circle())
                     case .failure, .empty:
-                        Circle()
-                            .fill(Color.gray.opacity(0.3))
-                            .overlay(Image(systemName: "person.fill").foregroundColor(.gray))
+                        fallbackImage
                     @unknown default:
-                        Circle().fill(Color.gray.opacity(0.3))
+                        fallbackImage
                     }
                 }
             } else {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            gradient: Gradient(colors: [.blue.opacity(0.6), .purple.opacity(0.6)]),
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .overlay(Image(systemName: "person.fill").font(.system(size: 24)).foregroundColor(.white))
+                fallbackImage
             }
         }
         .shadow(color: .black.opacity(0.2), radius: 4, x: 0, y: 2)
     }
+    
+    var fallbackImage: some View {
+        Circle()
+            .fill(
+                LinearGradient(
+                    gradient: Gradient(colors: [.blue.opacity(0.6), .purple.opacity(0.6)]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .overlay(Image(systemName: "person.fill").font(.system(size: 24)).foregroundColor(.white))
+    }
 }
+
 // MARK: - 上部カスタムタブバー
 struct TopTabBarView: View {
     @Binding var selectedTabIndex: Int
@@ -320,7 +356,6 @@ struct TopTabBarView: View {
                             .foregroundColor(selectedTabIndex == index ? .white : .gray)
                             .scaleEffect(selectedTabIndex == index ? 1.05 : 1.0)
 
-                        // 選択中のタブの下線アニメーション
                         if selectedTabIndex == index {
                             RoundedRectangle(cornerRadius: 2)
                                 .fill(LinearGradient(gradient: Gradient(colors: [.blue, .cyan]), startPoint: .leading, endPoint: .trailing))
@@ -347,4 +382,3 @@ extension Color {
 #Preview {
    HomeView()
 }
-

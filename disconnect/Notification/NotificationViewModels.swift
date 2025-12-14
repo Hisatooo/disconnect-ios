@@ -106,7 +106,7 @@ class NotificationViewModel: ObservableObject {
             created_at: Timestamp(),
             email: "",
             icon_url: senderIcon,
-            age: nil, country: nil, startTime: nil, lastUpdated: nil, TuneTime: nil, longest: nil, sum_all: nil, sum_week: nil, fcmToken: nil, friends: nil, bio: nil
+            age: nil, startTime: nil, lastUpdated: nil, TuneTime: nil,last_tunetime: nil,longest: nil, sum_all: nil, sum_week: nil, fcmToken: nil, friends: nil, bio: nil
         )
         
         let notificationType: NotificationType

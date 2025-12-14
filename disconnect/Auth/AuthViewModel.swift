@@ -136,7 +136,7 @@ class AuthViewModel: ObservableObject {
         }
     }
     
-    func saveUserProfile(displayName: String, age: Int, country: String) {
+    func saveUserProfile(displayName: String, age: Int) {
         guard let user = user else {
             errorMessage = "ユーザーが見つかりません。"
             return
@@ -150,8 +150,7 @@ class AuthViewModel: ObservableObject {
             "created_at": Timestamp(date: Date()),
             "email": user.email ?? "",
             "icon_url": user.photoURL?.absoluteString ?? "",
-            "age": age,
-            "country": country
+            "age": age
         ]
         
         userRef.setData(userData, merge: true) { error in
