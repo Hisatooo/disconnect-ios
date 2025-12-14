@@ -7,21 +7,25 @@ struct CreateProfileView: View {
     // UIの入力とバインドするState変数
     @State private var displayName: String = ""
     @State private var age: String = ""
-    @State private var country: String = "America" // 国ピッカーの初期選択値
+    
+    // --- ▼▼▼ コメントアウト（国関連） ▼▼▼ ---
+    // @State private var country: String = "America" // 国ピッカーの初期選択値
+    // --- ▲▲▲ コメントアウト（国関連） ▲▲▲ ---
+    
     @State private var isLoading = false
     
-    // --- ▼▼▼ 追記 ▼▼▼ ---
     // 年齢入力のバリデーションエラーメッセージを保持する変数
     @State private var ageValidationError: String? = nil
     
+    // --- ▼▼▼ コメントアウト（国関連） ▼▼▼ ---
     // 国の選択肢
-    private let countries = ["America", "England"]
+    // private let countries = ["America", "England"]
+    // --- ▲▲▲ コメントアウト（国関連） ▲▲▲ ---
     
     // フォームが有効かどうかを判定するプロパティ
     private var isFormValid: Bool {
         !displayName.isEmpty && ageValidationError == nil
     }
-    // --- ▲▲▲ 追記 ▲▲▲ ---
     
     var body: some View {
         ZStack {
@@ -36,7 +40,7 @@ struct CreateProfileView: View {
                     Text("最後のステップです！")
                         .foregroundColor(.gray)
                     
-                    // --- ▼▼▼ 入力フォーム全体を修正 ▼▼▼ ---
+                    // --- 入力フォーム全体 ---
                     VStack(spacing: 25) {
                         
                         // --- 表示名 ---
@@ -75,7 +79,9 @@ struct CreateProfileView: View {
                             }
                         }
                         
+                        // --- ▼▼▼ コメントアウト（国関連） ▼▼▼ ---
                         // --- 国 ---
+                        /*
                         VStack(alignment: .leading) {
                             Text("国")
                                 .foregroundColor(.white)
@@ -93,10 +99,12 @@ struct CreateProfileView: View {
                             .cornerRadius(10)
                             .accentColor(.white) // ピッカーの矢印などの色
                         }
+                        */
+                        // --- ▲▲▲ コメントアウト（国関連） ▲▲▲ ---
+                        
                     }
                     .padding(.horizontal)
                     
-                    // --- ▲▲▲ ここまでが修正箇所 ▲▲▲ ---
                     
                     // --- 保存ボタン ---
                     Button(action: saveProfile) {
@@ -152,11 +160,15 @@ struct CreateProfileView: View {
         guard isFormValid else { return }
         
         isLoading = true
+        
+        // --- ▼▼▼ 修正 ▼▼▼ ---
+        // country引数をコメントアウトしました
         authViewModel.saveUserProfile(
             displayName: displayName,
-            age: Int(age) ?? 0,
-            country: country
+            age: Int(age) ?? 0
+            // country: country
         )
+        // --- ▲▲▲ 修正 ▲▲▲ ---
     }
 }
 
@@ -164,4 +176,3 @@ struct CreateProfileView: View {
     CreateProfileView()
         .environmentObject(AuthViewModel())
 }
-

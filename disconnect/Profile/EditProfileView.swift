@@ -8,12 +8,19 @@ struct EditProfileView: View {
     // 編集用のState変数
     @State private var displayName: String = ""
     @State private var age: String = ""
-    @State private var country: String = "America"
+    
+    // --- ▼▼▼ コメントアウト（国関連） ▼▼▼ ---
+    // @State private var country: String = "America"
+    // --- ▲▲▲ コメントアウト（国関連） ▲▲▲ ---
+    
     @State private var bio: String = ""
     @State private var ageValidationError: String? = nil
     @State private var showingSuccessAlert = false
     
-    private let countries = ["America", "England", "Japan", "Korea", "China", "その他"]
+    // --- ▼▼▼ コメントアウト（国関連） ▼▼▼ ---
+    // private let countries = ["America", "England", "Japan"]
+    // --- ▲▲▲ コメントアウト（国関連） ▲▲▲ ---
+    
     private let bioMaxLength = 150
     
     // フォーム有効判定
@@ -97,7 +104,9 @@ struct EditProfileView: View {
                                 }
                             }
                             
+                            // --- ▼▼▼ コメントアウト（国関連UI） ▼▼▼ ---
                             // 国選択
+                            /*
                             VStack(alignment: .leading, spacing: 8) {
                                 Label("国", systemImage: "globe")
                                     .font(.caption)
@@ -127,6 +136,8 @@ struct EditProfileView: View {
                                     )
                                 }
                             }
+                            */
+                            // --- ▲▲▲ コメントアウト（国関連UI） ▲▲▲ ---
                             
                             // Bio入力
                             VStack(alignment: .leading, spacing: 8) {
@@ -225,9 +236,15 @@ struct EditProfileView: View {
             if let userProfile = profileViewModel.userProfile {
                 displayName = userProfile.display_name
                 age = userProfile.age != nil ? "\(userProfile.age!)" : ""
+                
+                // --- ▼▼▼ コメントアウト（国データの読み込み） ▼▼▼ ---
+                /*
                 if let savedCountry = userProfile.country, !savedCountry.isEmpty {
                     country = savedCountry
                 }
+                */
+                // --- ▲▲▲ コメントアウト（国データの読み込み） ▲▲▲ ---
+                
                 bio = userProfile.bio ?? ""
                 // デバッグログ: データ読み込み確認
                 print("DEBUG: Profile loaded onAppear. Name: \(displayName), Age: \(age)")
@@ -285,7 +302,9 @@ struct EditProfileView: View {
         profileViewModel.updateUserProfile(
             displayName: displayName,
             age: ageInt,
-            country: country.isEmpty ? nil : country,
+            // --- ▼▼▼ コメントアウト（国データの保存） ▼▼▼ ---
+            // country: country.isEmpty ? nil : country,
+            // --- ▲▲▲ コメントアウト（国データの保存） ▲▲▲ ---
             bio: bio.isEmpty ? nil : bio
         )
     }
@@ -335,10 +354,10 @@ struct CustomTextField: View {
             email: "test@test.com",
             icon_url: "",
             age: 25,
-            country: "Japan",
             startTime: nil,
             lastUpdated: nil,
             TuneTime: nil,
+            last_tunetime: "1120",
             longest: nil,
             sum_all: nil,
             sum_week: nil,

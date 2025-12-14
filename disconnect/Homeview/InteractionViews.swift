@@ -1,11 +1,3 @@
-//
-//  Comment.swift
-//  disconnect
-//
-//  Created by uk on 2025/12/11.
-//
-
-
 import SwiftUI
 import Firebase
 import FirebaseAuth

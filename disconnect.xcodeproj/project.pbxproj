@@ -119,7 +119,7 @@
 		B2E8A3942E751EA80052885C /* Exceptions for "disconnect" folder in "MonitorExtention" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Systems/Extensions.swift,
+				Compontnts/Extensions.swift,
 				Timer/ScreenTimeManager.swift,
 				"手書き風アプリアイコン.png",
 			);

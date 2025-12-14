@@ -2,7 +2,6 @@ import Foundation
 import FirebaseFirestore
 
 // MARK: - UserProfile Model
-// ここで定義を一元管理します
 struct UserProfile: Codable, Identifiable, Hashable {
     @DocumentID var id: String?
     let display_name: String
@@ -12,17 +11,20 @@ struct UserProfile: Codable, Identifiable, Hashable {
     
     // オプショナル項目
     let age: Int?
-    let country: String?
     
     // タイマー関連
     let startTime: Timestamp?
     let lastUpdated: Timestamp?
     let TuneTime: Timestamp?
     
-    // 統計関連
-    let longest: TimeInterval?
-    let sum_all: TimeInterval?
-    let sum_week: TimeInterval?
+    // 前回時間は "HHmm" 形式の文字列 (例: "0130" = 1時間30分)
+    let last_tunetime: String?
+    
+    // ▼▼▼ 修正: 統計関連を Int (分単位) に変更 ▼▼▼
+    let longest: Int?
+    let sum_all: Int?
+    let sum_week: Int?
+    // ▲▲▲▲▲▲
     
     // その他
     let fcmToken: String?
@@ -31,7 +33,6 @@ struct UserProfile: Codable, Identifiable, Hashable {
 }
 
 // MARK: - Post Model
-// HomeViewなどで使用するPostモデルもここに定義します
 struct Post: Identifiable, Codable, Hashable {
     @DocumentID var id: String?
     
@@ -40,7 +41,9 @@ struct Post: Identifiable, Codable, Hashable {
     var userID: String
     var postDate: Timestamp
     
-    // UserProfile型のauthorを持つようにします
+    // Firestoreの time (String型 "0010"など)
+    var time: String?
+    
     var author: UserProfile?
 
     enum CodingKeys: String, CodingKey {
@@ -48,10 +51,11 @@ struct Post: Identifiable, Codable, Hashable {
         case body
         case like
         case userID
-        case postDate = "Posts" // Firestoreのフィールド名に合わせる
-        // authorは除外
+        case postDate = "Posts"
+        case time
     }
     
+    // (以下のイニシャライザなどは変更なし、必要に応じて前回のカスタムデコードを使用)
     static func == (lhs: Post, rhs: Post) -> Bool {
         return lhs.id == rhs.id
     }

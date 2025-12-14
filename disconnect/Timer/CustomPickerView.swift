@@ -82,9 +82,6 @@ struct CustomPickerView: UIViewRepresentable {
             // 2. 選択された「分」を取得 (行番号 × 5)
             let minute = pickerView.selectedRow(inComponent: 1) * 5
             
-            // 3. 値が変わった場合のみ更新 (ログ抑制ガード)
-            // 00:00 -> 00:05 の補正処理は削除しました
-            
             if parent.selectedHour != hour {
                 parent.selectedHour = hour
             }

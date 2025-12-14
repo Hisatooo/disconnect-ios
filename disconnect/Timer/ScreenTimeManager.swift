@@ -7,11 +7,8 @@ import Combine
 @MainActor
 class ScreenTimeManager: ObservableObject {
     
-    // ▼▼▼ App Group ▼▼▼
-    // Xcodeの「Signing & Capabilities」で設定したApp Group IDと
-    // 完全に一致させてください。
-    private let userDefaultsSuiteName = "group.Tuneout.disconnect" // ★★★ 要変更 ★★★
-    // ▲▲▲ App Group ▲▲▲
+    
+    private let userDefaultsSuiteName = "group.-dis-connect"
     
     @Published var selection = FamilyActivitySelection()
     

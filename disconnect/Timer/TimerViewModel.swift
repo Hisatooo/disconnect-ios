@@ -322,60 +322,80 @@ class TimerViewModel: ObservableObject {
     }
     
     private func updateUserStats(uid: String, startTime: Date, endTime: Date, elapsedTime: TimeInterval) {
-        let timerLogData: [String: Any] = [
-            "userId": uid,
-            "start": Timestamp(date: startTime),
-            "end": Timestamp(date: endTime)
-        ]
-        db.collection("timers").addDocument(data: timerLogData)
+            // ログ用データ (秒単位の正確な時間を残すため、ここはこのままでもOKですが、必要なら分に直しても良いです)
+            let timerLogData: [String: Any] = [
+                "userId": uid,
+                "start": Timestamp(date: startTime),
+                "end": Timestamp(date: endTime),
+                "duration_sec": elapsedTime // 秒数も念のためログに残すと分析に役立ちます
+            ]
+            db.collection("timers").addDocument(data: timerLogData)
 
-        let userRef = db.collection("users").document(uid)
-        db.runTransaction { (transaction, errorPointer) -> Any? in
-            let userDocument: DocumentSnapshot
-            do {
-                try userDocument = transaction.getDocument(userRef)
-            } catch let fetchError as NSError {
-                errorPointer?.pointee = fetchError
+            let userRef = db.collection("users").document(uid)
+            db.runTransaction { (transaction, errorPointer) -> Any? in
+                let userDocument: DocumentSnapshot
+                do {
+                    try userDocument = transaction.getDocument(userRef)
+                } catch let fetchError as NSError {
+                    errorPointer?.pointee = fetchError
+                    return nil
+                }
+
+                // ▼▼▼ 変更点: Int (分単位) として取得 ▼▼▼
+                let sumAll = userDocument.data()?["sum_all"] as? Int ?? 0
+                var sumWeek = userDocument.data()?["sum_week"] as? Int ?? 0
+                let longest = userDocument.data()?["longest"] as? Int ?? 0
+                let lastUpdated = (userDocument.data()?["lastUpdated"] as? Timestamp)?.dateValue()
+
+                // ▼▼▼ 変更点: 秒 -> 分 への変換 (切り捨て) ▼▼▼
+                // 例: 1分30秒 (90秒) -> 1分
+                let elapsedMinutes = Int(elapsedTime / 60)
+                
+                // 0分(1分未満)だった場合、記録しないなら return nil しても良いですが、
+                // ここでは0分として加算処理を続けます (実質変化なし)
+
+                let calendar = Calendar.current
+                let today = Date()
+                
+                // 週替わりの判定
+                if let lastUpdateDate = lastUpdated, !calendar.isDate(lastUpdateDate, equalTo: today, toGranularity: .weekOfYear) {
+                    sumWeek = 0
+                }
+                
+                // ▼▼▼ 変更点: Int (分単位) での計算 ▼▼▼
+                let newSumAll = sumAll + elapsedMinutes
+                let newSumWeek = sumWeek + elapsedMinutes
+                let newLongest = max(longest, elapsedMinutes)
+                
+                // last_tunetime (4桁の文字列 "0130" 形式) の生成
+                // ここでは「今回の時間(分)」を HHmm 形式の文字列にする例です
+                // 例: 90分 -> 1時間30分 -> "0130"
+                let hours = elapsedMinutes / 60
+                let minutes = elapsedMinutes % 60
+                let lastTuneTimeString = String(format: "%02d%02d", hours, minutes)
+
+                // ▼▼▼ 保存データの作成 ▼▼▼
+                transaction.updateData([
+                    "sum_all": newSumAll,       // Int (分)
+                    "sum_week": newSumWeek,     // Int (分)
+                    "longest": newLongest,      // Int (分)
+                    "last_tunetime": lastTuneTimeString, // String ("HHmm")
+                    "lastUpdated": Timestamp(date: today)
+                ], forDocument: userRef)
+
                 return nil
-            }
-
-            let sumAll = userDocument.data()?["sum_all"] as? TimeInterval ?? 0
-            var sumWeek = userDocument.data()?["sum_week"] as? TimeInterval ?? 0
-            let longest = userDocument.data()?["longest"] as? TimeInterval ?? 0
-            let lastUpdated = (userDocument.data()?["lastUpdated"] as? Timestamp)?.dateValue()
-
-            let calendar = Calendar.current
-            let today = Date()
-            
-            // 週替わりの判定 (標準APIを使用)
-            if let lastUpdateDate = lastUpdated, !calendar.isDate(lastUpdateDate, equalTo: today, toGranularity: .weekOfYear) {
-                sumWeek = 0
-            }
-            
-            let newSumAll = sumAll + elapsedTime
-            let newSumWeek = sumWeek + elapsedTime
-            let newLongest = max(longest, elapsedTime)
-            
-            transaction.updateData([
-                "sum_all": newSumAll,
-                "sum_week": newSumWeek,
-                "longest": newLongest,
-                "lastUpdated": Timestamp(date: today)
-            ], forDocument: userRef)
-
-            return nil
-        } completion: { [weak self] (object, error) in
-            Task { @MainActor [weak self] in
-                guard let self = self else { return }
-                if let error = error {
-                    print("Transaction failed: \(error)")
-                    self.showToast(message: "統計の更新に失敗", isSuccess: false)
-                } else {
-                    print("Transaction successfully committed!")
+            } completion: { [weak self] (object, error) in
+                Task { @MainActor [weak self] in
+                    guard let self = self else { return }
+                    if let error = error {
+                        print("Transaction failed: \(error)")
+                        self.showToast(message: "統計の更新に失敗", isSuccess: false)
+                    } else {
+                        print("Transaction successfully committed! Added \(Int(elapsedTime / 60)) minutes.")
+                    }
                 }
             }
         }
-    }
     
     private func clearTimerFields(uid: String, message: String) {
         db.collection("users").document(uid).updateData([
