@@ -154,7 +154,16 @@ struct PostRowView: View {
     init(post: Post, viewModel: HomeViewModel) {
         self.post = post
         self.viewModel = viewModel
+        
+        // ▼ 初期値をセット
         _likeCount = State(initialValue: post.like)
+        
+        // ViewModelのリストに含まれているか確認して、初期状態(赤色かどうか)を決定
+        if let id = post.id {
+            _isLiked = State(initialValue: viewModel.likedPostIDs.contains(id))
+        } else {
+            _isLiked = State(initialValue: false)
+        }
     }
     
     var body: some View {
@@ -195,35 +204,29 @@ struct PostRowView: View {
                             }
                         }
                         
-                        // 投稿本文
-                        Text(post.body)
-                            .foregroundColor(.white)
-                            .font(.body)
-                            .padding(.vertical, 2)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        
-                        // ▼▼▼ 修正箇所: StringのExtensionメソッドを使用 ▼▼▼
-                        if let timeString = post.time, !timeString.isEmpty {
-                            DetoxTimeCard(
-                                // viewModel.formatTuneTime ではなく timeString.toTimeFormat() を呼び出す
-                                timeString: timeString.toTimeFormat()
-                            )
-                            .padding(.top, 8)
-                        }
-                        // ▲▲▲▲▲▲
-                        
-                        // リポスト削除・Likeを右寄せ
-                        HStack(alignment: .center) {
-                            // コメント
-                            ActionButton(iconName: "bubble.left", count: 0, color: .gray, action: {})
+                        // ▼▼▼ 修正箇所: 本文といいねボタンを横並びに配置 ▼▼▼
+                        HStack(alignment: .bottom, spacing: 8) {
+                            // 投稿本文
+                            Text(post.body)
+                                .foregroundColor(.white)
+                                .font(.body)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading) // 左詰めにする
                             
-                            Spacer() // 右端に寄せる
-                            
-                            // いいね
+                            // いいねボタン (本文の右側、デトックスタイムの上)
                             LikeButton(isLiked: $isLiked, likeCount: $likeCount, onToggle: toggleLike)
                         }
-                        .padding(.top, 12)
+                        .padding(.vertical, 2)
+                        
+                        // デトックス時間カード (その下)
+                        if let timeString = post.time, !timeString.isEmpty {
+                            DetoxTimeCard(
+                                timeString: timeString.toTimeFormat()
+                            )
+                            .padding(.top, 4)
+                        }
+                        // ▲▲▲▲▲▲
                     }
                 }
             }
@@ -237,15 +240,32 @@ struct PostRowView: View {
                 .onChanged { _ in isPressed = true }
                 .onEnded { _ in isPressed = false }
         )
+        // ViewModelの変更を監視して、整合性を保つ
+        .onChange(of: viewModel.likedPostIDs) { _, newIDs in
+            if let id = post.id {
+                isLiked = newIDs.contains(id)
+            }
+        }
     }
     
+    // MARK: - いいね切り替えアクション
     private func toggleLike() {
+        print("👆 DEBUG: HomeView Like Button Pressed for post: \(post.id ?? "unknown")")
+
+        // 1. UIの即時反映 (Optimistic UI)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
             isLiked.toggle()
             likeCount += isLiked ? 1 : -1
         }
+        
+        // 2. 触覚フィードバック
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
         impactFeedback.impactOccurred()
+        
+        // 3. ViewModel経由でデータベースを更新
+        Task {
+            await viewModel.toggleLike(post: post)
+        }
     }
 }
 

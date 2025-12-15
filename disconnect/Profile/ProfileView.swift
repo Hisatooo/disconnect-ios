@@ -23,7 +23,7 @@ struct ProfileView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 25) {
                         
-                        // ヘッダーエリア
+                        // ヘッダーエリア (IDコピー機能付き)
                         HeaderSection(userProfile: userProfile) {
                             showingEditProfile = true
                         }
@@ -35,18 +35,14 @@ struct ProfileView: View {
                         
                         // 詳細情報グリッド
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 15) {
-                            // Age (砂時計アイコン)
+                            // Age
                             InfoCard(icon: "hourglass", title: "Age", value: userProfile.age != nil ? "\(userProfile.age!)" : "-")
                             
-                            
-                            // Last Session (データがある場合のみ表示)
+                            // Last Session
                             if let lastTune = userProfile.TuneTime {
-                                // UserProfileの定義によっては型がTimestampかStringか異なるため注意
-                                // ここでは表示用の変換ロジックを通す想定
                                 InfoCard(
                                     icon: "clock.arrow.circlepath",
                                     title: "Last Session",
-                                    // Timestampの場合は formatDate 等、数値の場合は formatTimeStringToDuration 等を使用
                                     value: formatDate(lastTune)
                                 )
                             }
@@ -56,7 +52,7 @@ struct ProfileView: View {
                                 InfoCard(
                                     icon: "trophy.fill",
                                     title: "Best Record",
-                                    value: formatMinutesToDuration(Int(longest)) // TimeInterval(Double)ならIntに変換
+                                    value: formatMinutesToDuration(Int(longest))
                                 )
                             }
                             
@@ -80,9 +76,8 @@ struct ProfileView: View {
                         }
                         .padding(.horizontal)
                         
-                        // --- サインアウトボタン ---
+                        // --- サインアウトボタン (透明感のあるデザインに変更) ---
                         Button(action: {
-                            // 【修正】FCMトークンを削除してからサインアウト
                             Task {
                                 await profileViewModel.deleteFCMToken()
                                 authViewModel.signOut()
@@ -92,13 +87,19 @@ struct ProfileView: View {
                                 Image(systemName: "rectangle.portrait.and.arrow.right")
                                 Text("サインアウト")
                             }
-                            .fontWeight(.bold)
-                            .foregroundColor(.white)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.white.opacity(0.9))
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color.red.opacity(0.8))
-                            .cornerRadius(15)
-                            .shadow(radius: 5)
+                            // ▼▼▼ 修正: すりガラス効果 + 薄い赤色 ▼▼▼
+                            .background(.ultraThinMaterial) // 背景をぼかす
+                            .background(Color.red.opacity(0.7)) // 色味を足す
+                            .cornerRadius(20)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .stroke(Color.white.opacity(0.2), lineWidth: 1) // 枠線
+                            )
+                            .shadow(color: .black.opacity(0.1), radius: 5, x: 0, y: 5)
                         }
                         .padding(.horizontal)
                         .padding(.top, 20)
@@ -115,9 +116,7 @@ struct ProfileView: View {
             } else {
                 // --- データ未取得 (ロード中 または エラー) ---
                 VStack(spacing: 20) {
-                    
                     if profileViewModel.errorMessage != nil {
-                        // エラー表示 & リトライボタン
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 50))
                             .foregroundColor(.yellow)
@@ -137,7 +136,6 @@ struct ProfileView: View {
                                 .cornerRadius(10)
                         }
                     } else {
-                        // ローディング中
                         ProgressView()
                             .progressViewStyle(CircularProgressViewStyle(tint: .white))
                             .scaleEffect(1.5)
@@ -152,7 +150,6 @@ struct ProfileView: View {
         .onAppear {
             profileViewModel.fetchUserProfile()
         }
-        // エラーアラート
         .alert("エラー", isPresented: $profileViewModel.showErrorAlert) {
             Button("OK") { }
         } message: {
@@ -165,7 +162,6 @@ struct ProfileView: View {
     
     // MARK: - Helper Methods
     
-    // 分(Int)を "1h 30m" 形式に変換
     private func formatMinutesToDuration(_ minutes: Int) -> String {
         let h = minutes / 60
         let m = minutes % 60
@@ -176,19 +172,6 @@ struct ProfileView: View {
         }
     }
     
-    // "0130" などの文字列時間を "1h 30m" に変換 (もしデータが文字列の場合)
-    private func formatTimeStringToDuration(_ timeString: String) -> String {
-        guard timeString.count == 4, let timeInt = Int(timeString) else { return "-" }
-        let h = timeInt / 100
-        let m = timeInt % 100
-        if h > 0 {
-            return "\(h)h \(m)m"
-        } else {
-            return "\(m)m"
-        }
-    }
-    
-    // Timestampを短い日付形式に変換
     private func formatDate(_ timestamp: Timestamp) -> String {
         let date = timestamp.dateValue()
         let formatter = DateFormatter()
@@ -204,6 +187,9 @@ struct ProfileView: View {
 struct HeaderSection: View {
     let userProfile: UserProfile
     var onEditTap: () -> Void
+    
+    // コピー状態管理用
+    @State private var isCopied = false
     
     var body: some View {
         VStack(spacing: 15) {
@@ -238,26 +224,58 @@ struct HeaderSection: View {
             }
             
             // 名前とID
-            VStack(spacing: 5) {
+            VStack(spacing: 8) {
                 Text(userProfile.display_name)
                     .font(.title)
                     .fontWeight(.bold)
                     .foregroundColor(.white)
                     .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 2)
                 
-                // UserID (クリップボードコピー機能付き)
-                Text("ID: \(userProfile.id ?? "Unknown")")
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.6))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.2))
-                    .cornerRadius(8)
-                    .onTapGesture {
-                        if let id = userProfile.id {
-                            UIPasteboard.general.string = id
+                // ▼▼▼ 修正: IDコピー機能の改善 ▼▼▼
+                Button(action: {
+                    if let id = userProfile.id {
+                        // クリップボードにコピー
+                        UIPasteboard.general.string = id
+                        // 触覚フィードバック
+                        let generator = UIImpactFeedbackGenerator(style: .light)
+                        generator.impactOccurred()
+                        // アニメーション
+                        withAnimation { isCopied = true }
+                        // 2秒後に戻す
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                            withAnimation { isCopied = false }
                         }
                     }
+                }) {
+                    HStack(spacing: 6) {
+                        if isCopied {
+                            Image(systemName: "checkmark")
+                                .font(.caption)
+                                .foregroundColor(.green)
+                            Text("コピーしました")
+                                .font(.caption)
+                                .foregroundColor(.green)
+                        } else {
+                            Text("ID: \(userProfile.id ?? "Unknown")")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.7))
+                            
+                            Image(systemName: "square.on.square") // コピーアイコン
+                                .font(.caption2)
+                                .foregroundColor(.white.opacity(0.5))
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial)
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(isCopied ? Color.green.opacity(0.5) : Color.white.opacity(0.2), lineWidth: 1)
+                    )
+                }
+                .disabled(isCopied) // コピー直後は連打防止
+                // ▲▲▲▲▲▲
             }
         }
     }

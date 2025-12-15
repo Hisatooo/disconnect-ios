@@ -1,6 +1,7 @@
 import SwiftUI
-import FirebaseFirestore
+import Firebase
 import FirebaseAuth
+import FirebaseFirestore
 
 @MainActor
 class HomeViewModel: ObservableObject {
@@ -8,115 +9,63 @@ class HomeViewModel: ObservableObject {
     @Published var followingPosts: [Post] = []
     @Published var isLoadingMore = false
     
+    // 自分がいいねした投稿IDリスト
+    @Published var likedPostIDs: Set<String> = []
+    
     private var db = Firestore.firestore()
-
+    
     init() {
+        print("🏁 DEBUG: HomeViewModel init started")
         Task {
+            await fetchUserLikedPosts()
             await fetchAllData()
         }
     }
-
-    func fetchAllData() async {
-        async let recommended: () = fetchRecommendedPosts()
-        async let following: () = fetchFollowingPosts()
-        _ = await [recommended, following]
-    }
     
-
-    // MARK: - おすすめ投稿の取得
-    private func fetchRecommendedPosts() async {
+    // MARK: - データ取得
+    func fetchAllData() async {
+        print("📡 DEBUG: fetchAllData started")
+        isLoadingMore = true
+        
         do {
-            let snapshot = try await db.collection("posts")
-                .order(by: "Posts", descending: true)
+            // ▼▼▼ 修正箇所 ▼▼▼
+            // コレクション名: "posts" (小文字)
+            // 並び替えフィールド: "Posts" (大文字)
+            print("📡 DEBUG: Querying 'posts' collection ordered by 'Posts'...")
+            
+            let recommendedSnapshot = try await db.collection("posts")
+                .order(by: "Posts", descending: true) // ← ここを Posts に修正
                 .limit(to: 20)
                 .getDocuments()
             
-            var posts = try snapshot.documents.compactMap {
-                try $0.data(as: Post.self)
+            print("✅ DEBUG: Query success. Documents found: \(recommendedSnapshot.documents.count)")
+            
+            if recommendedSnapshot.documents.isEmpty {
+                print("⚠️ DEBUG: No posts found. (Collection: posts, Field: Posts)")
             }
             
-            let users = await fetchUsers(for: posts)
-            let userMap = Dictionary(uniqueKeysWithValues: users.compactMap { user in
-                user.id.map { ($0, user) }
-            })
+            // 注意: Postモデル側で 'Posts' フィールドをデコードできるように CodingKeys が設定されている必要があります
+            var posts = try recommendedSnapshot.documents.compactMap { try $0.data(as: Post.self) }
             
-            for i in 0..<posts.count {
-                let userId = posts[i].userID
-                posts[i].author = userMap[userId]
-            }
-
+            // ユーザー情報の結合
+            posts = await fetchUsersForPosts(posts)
             self.recommendedPosts = posts
+            self.followingPosts = posts // フォロー機能実装後はここをフィルタリング等の処理に変えます
             
         } catch {
-            print("🚨 DEBUG: おすすめ投稿の取得エラー: \(error.localizedDescription)")
+            print("🚨 DEBUG: Error fetching posts: \(error.localizedDescription)")
+            // デコードエラー（CodingKeys不足など）の場合は詳細を出す
+            print("🚨 DEBUG: Full Error: \(error)")
         }
+        isLoadingMore = false
     }
     
-    // MARK: - フォロー中投稿の取得
-    private func fetchFollowingPosts() async {
-        guard let currentUserID = Auth.auth().currentUser?.uid else { return }
-        
-        do {
-            let currentUserSnapshot = try await db.collection("users").document(currentUserID).getDocument()
-            let currentUserProfile = try currentUserSnapshot.data(as: UserProfile.self)
-            
-            var idsToFetch = currentUserProfile.friends ?? []
-            if !idsToFetch.contains(currentUserID) {
-                idsToFetch.append(currentUserID)
-            }
-            
-            guard !idsToFetch.isEmpty else {
-                self.followingPosts = []
-                return
-            }
-            
-            let chunkSize = 30
-            var allPosts: [Post] = []
-            
-            try await withThrowingTaskGroup(of: [Post].self) { group in
-                for i in stride(from: 0, to: idsToFetch.count, by: chunkSize) {
-                    let end = min(i + chunkSize, idsToFetch.count)
-                    let chunk = Array(idsToFetch[i..<end])
-                    
-                    group.addTask {
-                        let snapshot = try await self.db.collection("posts")
-                            .whereField("userID", in: chunk)
-                            .order(by: "Posts", descending: true)
-                            .limit(to: 20)
-                            .getDocuments()
-                        
-                        return try snapshot.documents.compactMap { try $0.data(as: Post.self) }
-                    }
-                }
-                
-                for try await posts in group {
-                    allPosts.append(contentsOf: posts)
-                }
-            }
-            
-            allPosts.sort { $0.postDate.dateValue() > $1.postDate.dateValue() }
-            
-            let users = await fetchUsers(for: allPosts)
-            let userMap = Dictionary(uniqueKeysWithValues: users.compactMap { user in
-                user.id.map { ($0, user) }
-            })
-            
-            for i in 0..<allPosts.count {
-                let userId = allPosts[i].userID
-                allPosts[i].author = userMap[userId]
-            }
-            
-            self.followingPosts = allPosts
-
-        } catch {
-            print("🚨 DEBUG: フォロー中投稿の取得エラー: \(error.localizedDescription)")
-        }
-    }
-
-    // MARK: - ユーザー情報の取得ヘルパー
-    private func fetchUsers(for posts: [Post]) async -> [UserProfile] {
-        guard !posts.isEmpty else { return [] }
+    // ユーザー情報を結合するヘルパー関数
+    private func fetchUsersForPosts(_ posts: [Post]) async -> [Post] {
+        var updatedPosts = posts
         let userIDs = Array(Set(posts.map { $0.userID }))
+        
+        if userIDs.isEmpty { return posts }
         
         do {
             var fetchedUsers: [UserProfile] = []
@@ -124,20 +73,71 @@ class HomeViewModel: ObservableObject {
             for i in stride(from: 0, to: userIDs.count, by: chunkSize) {
                 let end = min(i + chunkSize, userIDs.count)
                 let chunk = Array(userIDs[i..<end])
-                guard !chunk.isEmpty else { continue }
-                
-                let usersSnapshot = try await db.collection("users")
-                    .whereField(FieldPath.documentID(), in: chunk)
-                    .getDocuments()
-                
-                let users = try usersSnapshot.documents.compactMap {
-                    try $0.data(as: UserProfile.self)
-                }
+                let snapshot = try await db.collection("users").whereField(FieldPath.documentID(), in: chunk).getDocuments()
+                let users = try snapshot.documents.compactMap { try $0.data(as: UserProfile.self) }
                 fetchedUsers.append(contentsOf: users)
             }
-            return fetchedUsers
+            
+            let userMap = Dictionary(uniqueKeysWithValues: fetchedUsers.compactMap { user in user.id.map { ($0, user) } })
+            
+            for i in 0..<updatedPosts.count {
+                let uid = updatedPosts[i].userID
+                updatedPosts[i].author = userMap[uid]
+            }
         } catch {
-            return []
+            print("🚨 DEBUG: Error fetching users: \(error)")
+        }
+        return updatedPosts
+    }
+    
+    // MARK: - 1. 自分がいいねした投稿リストの取得
+    func fetchUserLikedPosts() async {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        do {
+            let snapshot = try await db.collection("users").document(uid)
+                .collection("likedPosts").getDocuments()
+            
+            let ids = snapshot.documents.map { $0.documentID }
+            self.likedPostIDs = Set(ids)
+            print("✅ DEBUG: Liked posts fetched: \(ids.count)")
+        } catch {
+            print("🚨 DEBUG: Failed to fetch liked posts: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - 2. いいね切り替え機能
+    func toggleLike(post: Post) async {
+        guard let postID = post.id else { return }
+        guard let currentUid = Auth.auth().currentUser?.uid else { return }
+        
+        let isLiked = likedPostIDs.contains(postID)
+        
+        // 参照パス
+        let userLikeDocRef = db.collection("users").document(currentUid)
+                               .collection("likedPosts").document(postID)
+        
+        // ▼▼▼ 修正箇所: コレクション名は "posts" (小文字) ▼▼▼
+        let postRef = db.collection("posts").document(postID)
+        
+        // ローカルの状態を更新
+        if isLiked {
+            likedPostIDs.remove(postID)
+        } else {
+            likedPostIDs.insert(postID)
+        }
+        
+        do {
+            if isLiked {
+                // --- いいね解除 ---
+                try await userLikeDocRef.delete()
+                try await postRef.updateData(["like": FieldValue.increment(Int64(-1))])
+            } else {
+                // --- いいね登録 ---
+                try await userLikeDocRef.setData(["likedAt": Timestamp(date: Date())])
+                try await postRef.updateData(["like": FieldValue.increment(Int64(1))])
+            }
+        } catch {
+            print("🚨 DEBUG: Firestore Write Error: \(error.localizedDescription)")
         }
     }
 }

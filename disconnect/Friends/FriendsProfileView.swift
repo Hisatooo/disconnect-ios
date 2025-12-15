@@ -3,14 +3,14 @@ import FirebaseFirestore
 
 // MARK: - 友達のプロフィール画面
 struct FriendsProfileView: View {
-    // 表示対象のユーザー情報を保持します
     let user: UserProfile
     
-    // このView専用のロジック（フレンド申請、チャット作成）を担当
     @StateObject private var viewModel = FriendsProfileViewModel()
-    
-    // uiState を受け取る
     @EnvironmentObject private var uiState: UIStateModel
+    
+    // ▼▼▼ 追加: キャンセル確認アラート用フラグ ▼▼▼
+    @State private var showCancelAlert = false
+    // ▲▲▲▲▲▲
     
     var body: some View {
         ScrollView {
@@ -18,7 +18,6 @@ struct FriendsProfileView: View {
                 
                 // MARK: - ヘッダー (アイコンと名前)
                 VStack(spacing: 15) {
-                    // アイコン画像
                     ZStack(alignment: .bottomTrailing) {
                         AsyncImage(url: URL(string: user.icon_url)) { phase in
                             switch phase {
@@ -49,7 +48,7 @@ struct FriendsProfileView: View {
                     }
                 }
                 
-                // MARK: - Bio (自己紹介文)
+                // MARK: - Bio
                 if let bio = user.bio, !bio.isEmpty {
                     Text(bio)
                         .font(.body)
@@ -61,47 +60,21 @@ struct FriendsProfileView: View {
                         .padding(.horizontal)
                 }
                 
-                // MARK: - ユーザー情報 (統計) - ProfileViewと同じ項目を表示
-                // InfoCardはProfileView.swiftなどで定義済みのものを利用
+                // MARK: - ユーザー情報 (統計)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 15) {
-                    
-                    // Age
                     InfoCard(icon: "hourglass", title: "Age", value: user.age != nil ? "\(user.age!)" : "-")
                     
-                    // Last Session
                     if let lastTune = user.last_tunetime {
-                        InfoCard(
-                            icon: "clock.arrow.circlepath",
-                            title: "Last Session",
-                            value: formatTimeStringToDuration(lastTune)
-                        )
+                        InfoCard(icon: "clock.arrow.circlepath", title: "Last Session", value: formatTimeStringToDuration(lastTune))
                     }
-                    
-                    // Best Record
                     if let longest = user.longest {
-                        InfoCard(
-                            icon: "trophy.fill",
-                            title: "Best Record",
-                            value: formatMinutesToDuration(longest)
-                        )
+                        InfoCard(icon: "trophy.fill", title: "Best Record", value: formatMinutesToDuration(longest))
                     }
-                    
-                    // Total Focus
                     if let sumAll = user.sum_all {
-                        InfoCard(
-                            icon: "chart.bar.fill",
-                            title: "Total Focus",
-                            value: formatMinutesToDuration(sumAll)
-                        )
+                        InfoCard(icon: "chart.bar.fill", title: "Total Focus", value: formatMinutesToDuration(sumAll))
                     }
-                    
-                    // Last Updated
                     if let lastUpdated = user.lastUpdated {
-                        InfoCard(
-                            icon: "arrow.triangle.2.circlepath",
-                            title: "Updated",
-                            value: formatDate(lastUpdated)
-                        )
+                        InfoCard(icon: "arrow.triangle.2.circlepath", title: "Updated", value: formatDate(lastUpdated))
                     }
                 }
                 .padding(.horizontal)
@@ -111,7 +84,12 @@ struct FriendsProfileView: View {
                     
                     // フレンド申請ボタン
                     Button {
-                        viewModel.addFriendRequest()
+                        if viewModel.friendStatus == .requestSent {
+                            // ▼▼▼ 修正: 即キャンセルではなくアラートを表示 ▼▼▼
+                            showCancelAlert = true
+                        } else {
+                            viewModel.addFriendRequest()
+                        }
                     } label: {
                         switch viewModel.friendStatus {
                         case .unknown, .sendingRequest:
@@ -121,7 +99,8 @@ struct FriendsProfileView: View {
                         case .notFriend:
                             Label("Add Friend", systemImage: "person.badge.plus")
                         case .requestSent:
-                            Label("Request Sent", systemImage: "clock")
+                            // ▼▼▼ 修正: 申請中の表示 ▼▼▼
+                            Label("Requesting Friend...", systemImage: "paperplane.fill")
                         case .error:
                             Label("Error - Retry", systemImage: "exclamationmark.triangle")
                         }
@@ -134,7 +113,7 @@ struct FriendsProfileView: View {
                     .disabled(!buttonIsEnabled())
                     
                     
-                    // メッセージボタン (友達の時のみ表示)
+                    // メッセージボタン
                     if viewModel.friendStatus == .isFriend {
                         Button {
                             viewModel.findOrCreateChatroom()
@@ -164,39 +143,36 @@ struct FriendsProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
         
-        // 画面遷移
         .navigationDestination(item: $viewModel.navigateToChat) { chat in
             ChatView(chat: chat)
                 .environmentObject(uiState)
         }
-        // 初期化処理
         .onAppear {
             viewModel.setTargetUserAndCheckStatus(user: user)
+        }
+        // ▼▼▼ 追加: キャンセル確認アラート ▼▼▼
+        .alert("申請をキャンセルしますか？", isPresented: $showCancelAlert) {
+            Button("いいえ", role: .cancel) { }
+            Button("はい", role: .destructive) {
+                viewModel.cancelFriendRequest()
+            }
+        } message: {
+            Text("相手への友達申請を取り消します。")
         }
     }
     
     // MARK: - Helper Methods
-    
     private func formatMinutesToDuration(_ minutes: Int) -> String {
         let h = minutes / 60
         let m = minutes % 60
-        if h > 0 {
-            return "\(h)h \(m)m"
-        } else {
-            return "\(m)m"
-        }
+        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
     }
     
     private func formatTimeStringToDuration(_ timeString: String) -> String {
         guard timeString.count == 4, let timeInt = Int(timeString) else { return "-" }
         let h = timeInt / 100
         let m = timeInt % 100
-        
-        if h > 0 {
-            return "\(h)h \(m)m"
-        } else {
-            return "\(m)m"
-        }
+        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
     }
     
     private func formatDate(_ timestamp: Timestamp) -> String {
@@ -209,11 +185,12 @@ struct FriendsProfileView: View {
     }
     
     // MARK: - Button Logic
-    
     private func buttonBackgroundColor() -> Color {
         switch viewModel.friendStatus {
         case .isFriend: return Color.green.opacity(0.8)
-        case .requestSent: return Color.gray
+        case .requestSent:
+            // ▼▼▼ 修正: 申請中は待機中らしくグレー（または薄い色）にする ▼▼▼
+            return Color.gray.opacity(0.6)
         case .notFriend, .error: return Color.blue
         case .unknown, .sendingRequest: return Color.blue.opacity(0.5)
         }
@@ -221,38 +198,8 @@ struct FriendsProfileView: View {
     
     private func buttonIsEnabled() -> Bool {
         switch viewModel.friendStatus {
-        case .notFriend, .error: return true
+        case .notFriend, .error, .requestSent: return true
         default: return false
         }
-    }
-}
-
-
-
-#Preview {
-    // プレビュー用のダミーデータ
-    let sampleUser = UserProfile(
-        display_name: "田中 健太 (プレビュー)",
-        created_at: Timestamp(date: Date()),
-        email: "kenta.tanaka@example.com",
-        icon_url: "",
-        age: 25,
-        
-        startTime: nil,
-        lastUpdated: Timestamp(date: Date()),
-        TuneTime: nil,
-        last_tunetime: "0130", // 1h 30m
-        longest: 90,           // 90分
-        sum_all: 1000,         // 1000分
-        sum_week: 120,         // 120分
-        fcmToken: nil,
-        friends: nil,
-        bio: "SwiftUIで開発中です。よろしくお願いします。"
-    )
-
-    NavigationStack {
-        FriendsProfileView(user: sampleUser)
-            .environment(\.colorScheme, .dark)
-            .environmentObject(UIStateModel())
     }
 }
