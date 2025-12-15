@@ -21,6 +21,7 @@ struct EditProfileView: View {
     // private let countries = ["America", "England", "Japan"]
     // --- ▲▲▲ コメントアウト（国関連） ▲▲▲ ---
     
+    // 最大文字数 (300文字)
     private let bioMaxLength = 150
     
     // フォーム有効判定
@@ -104,41 +105,6 @@ struct EditProfileView: View {
                                 }
                             }
                             
-                            // --- ▼▼▼ コメントアウト（国関連UI） ▼▼▼ ---
-                            // 国選択
-                            /*
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("国", systemImage: "globe")
-                                    .font(.caption)
-                                    .foregroundColor(.white.opacity(0.8))
-                                    .padding(.leading, 5)
-                                
-                                Menu {
-                                    Picker("国を選択", selection: $country) {
-                                        ForEach(countries, id: \.self) { countryName in
-                                            Text(countryName).tag(countryName)
-                                        }
-                                    }
-                                } label: {
-                                    HStack {
-                                        Text(country.isEmpty ? "選択してください" : country)
-                                            .foregroundColor(.white)
-                                        Spacer()
-                                        Image(systemName: "chevron.down")
-                                            .foregroundColor(.white.opacity(0.7))
-                                    }
-                                    .padding()
-                                    .background(.ultraThinMaterial)
-                                    .cornerRadius(12)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                    )
-                                }
-                            }
-                            */
-                            // --- ▲▲▲ コメントアウト（国関連UI） ▲▲▲ ---
-                            
                             // Bio入力
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
@@ -146,8 +112,9 @@ struct EditProfileView: View {
                                         .font(.caption)
                                         .foregroundColor(.white.opacity(0.8))
                                     Spacer()
+                                    // 文字数カウント表示 (最大値を超えたら赤色)
                                     Text("\(bio.count)/\(bioMaxLength)")
-                                        .foregroundColor(bio.count > bioMaxLength ? .red : .gray)
+                                        .foregroundColor(bio.count >= bioMaxLength ? .red : .gray)
                                         .font(.caption2)
                                 }
                                 .padding(.leading, 5)
@@ -163,9 +130,15 @@ struct EditProfileView: View {
                                         RoundedRectangle(cornerRadius: 12)
                                             .stroke(Color.white.opacity(0.2), lineWidth: 1)
                                     )
+                                    // ▼▼▼ 修正: 入力制限ロジック ▼▼▼
                                     .onChange(of: bio) {
                                         if bio.count > bioMaxLength {
+                                            // 300文字を超えた分を即座に削除（入力されなかったことにする）
                                             bio = String(bio.prefix(bioMaxLength))
+                                            
+                                            // ユーザーに「これ以上打てない」ことを伝える触覚フィードバック
+                                            let generator = UIImpactFeedbackGenerator(style: .light)
+                                            generator.impactOccurred()
                                         }
                                     }
                             }
@@ -206,7 +179,6 @@ struct EditProfileView: View {
                             .cornerRadius(30)
                             .shadow(color: isFormValid ? Color.blue.opacity(0.4) : Color.clear, radius: 10, x: 0, y: 5)
                         }
-                        // 名前か年齢が未入力、またはエラーがある場合は押せないようにする
                         .disabled(profileViewModel.isLoading || !isFormValid)
                         .padding(.horizontal)
                         .padding(.bottom, 30)
@@ -236,17 +208,7 @@ struct EditProfileView: View {
             if let userProfile = profileViewModel.userProfile {
                 displayName = userProfile.display_name
                 age = userProfile.age != nil ? "\(userProfile.age!)" : ""
-                
-                // --- ▼▼▼ コメントアウト（国データの読み込み） ▼▼▼ ---
-                /*
-                if let savedCountry = userProfile.country, !savedCountry.isEmpty {
-                    country = savedCountry
-                }
-                */
-                // --- ▲▲▲ コメントアウト（国データの読み込み） ▲▲▲ ---
-                
                 bio = userProfile.bio ?? ""
-                // デバッグログ: データ読み込み確認
                 print("DEBUG: Profile loaded onAppear. Name: \(displayName), Age: \(age)")
             } else {
                 print("DEBUG: userProfile is nil onAppear.")
@@ -258,6 +220,7 @@ struct EditProfileView: View {
                 print("DEBUG: Success message received. Showing alert.")
             }
         }
+        // 保存成功時のアラート
         .alert("完了", isPresented: $showingSuccessAlert) {
             Button("OK") {
                 dismiss()
@@ -287,12 +250,8 @@ struct EditProfileView: View {
         print("DEBUG: Save button pressed.")
         validateAge()
         
-        // 通常はButtonのdisabledで弾かれるが、万が一のためにガード
         guard isFormValid else {
             print("DEBUG: ❌ Validation failed inside saveProfile.")
-            print("DEBUG: - displayName isEmpty: \(displayName.isEmpty)")
-            print("DEBUG: - age isEmpty: \(age.isEmpty)")
-            print("DEBUG: - ageValidationError: \(ageValidationError ?? "nil")")
             return
         }
         
@@ -302,9 +261,6 @@ struct EditProfileView: View {
         profileViewModel.updateUserProfile(
             displayName: displayName,
             age: ageInt,
-            // --- ▼▼▼ コメントアウト（国データの保存） ▼▼▼ ---
-            // country: country.isEmpty ? nil : country,
-            // --- ▲▲▲ コメントアウト（国データの保存） ▲▲▲ ---
             bio: bio.isEmpty ? nil : bio
         )
     }
