@@ -14,9 +14,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         
         FirebaseApp.configure()
         
+        // 通知デリゲートの設定
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = self
         
+        // 通知許可の要求
         requestNotificationAuthorization(application: application)
         
         return true
@@ -24,6 +26,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         print("📲 APNsトークン取得成功: \(deviceToken.map { String(format: "%02.2hhx", $0) }.joined())")
+        // Firebase MessagingにAPNsトークンを設定
         Messaging.messaging().apnsToken = deviceToken
     }
     
@@ -48,10 +51,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // フォアグラウンドでもバナーなどを表示する
         completionHandler([.banner, .list, .sound, .badge])
     }
     
-    // 【★修正】ユーザーが通知をタップした（バックグラウンド含む）際の処理
+    // ユーザーが通知をタップした（バックグラウンド含む）際の処理
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
@@ -60,7 +64,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         print("DEBUG: 通知がタップされました: \(userInfo)")
         
         // Cloud Functionsから送られた data ペイロードの解析
-        // "type" というキーで識別子が入っている前提
         if let type = userInfo["type"] as? String {
             print("DEBUG: 通知タイプ検知: \(type)")
             
@@ -73,12 +76,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                 }
                 
             case "friend_request":
-                // フレンド申請の場合、通知一覧またはプロフィールへ
+                // フレンド申請の場合
                 print("DEBUG: 通知一覧へ遷移")
                 NavigationManager.shared.navigate(to: .notificationList)
                 
             case "system", "like", "reply":
-                // その他のお知らせ
+                // システム通知（全体スケジュール含む）
+                // ※ contentIDが "schedule_jp" などの場合もここで処理されます
+                print("DEBUG: 通知一覧へ遷移 (System/Like/Reply)")
                 NavigationManager.shared.navigate(to: .notificationList)
                 
             default:
@@ -91,10 +96,24 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     
     // MARK: - MessagingDelegate
     
+    // FCMトークンが更新された（または初回取得された）時に呼ばれる
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
         guard let token = fcmToken else { return }
         print("✅ FCM Registration Token: \(token)")
+        
+        // Firestoreへトークンを保存
         saveFCMTokenToFirestore(token: token)
+        
+        // ▼▼▼ 追加: 全体スケジュールのトピックを購読する ▼▼▼
+        // これがないと、Cloud Functionsから送った全体通知が届きません
+        Messaging.messaging().subscribe(toTopic: "daily_schedule") { error in
+            if let error = error {
+                print("❌ トピック購読失敗 (daily_schedule): \(error.localizedDescription)")
+            } else {
+                print("✅ トピック購読成功: daily_schedule")
+            }
+        }
+        // ▲▲▲ 追加ここまで ▲▲▲
     }
     
     private func saveFCMTokenToFirestore(token: String) {

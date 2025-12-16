@@ -1,5 +1,6 @@
 import SwiftUI
-import FirebaseFirestore // Firestoreを使うために必要
+import FirebaseAuth
+import FirebaseFirestore
 
 // MARK: - UIデザイン (カラー定義)
 extension Color {
@@ -50,12 +51,34 @@ struct FriendsView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        // 1. ヘッダー
-                        Text("Friends")
-                            .font(.system(size: 36, weight: .black))
-                            .foregroundColor(.white)
-                            .padding(.horizontal)
-                            .padding(.bottom, 24)
+                        
+                        // ▼▼▼ 1. ヘッダー (通知ボタン付き) ▼▼▼
+                        HStack {
+                            Text("Friends")
+                                .font(.system(size: 36, weight: .black))
+                                .foregroundColor(.white)
+                            
+                            Spacer()
+                            
+                            // フレンドリクエスト画面への遷移ボタン
+                            NavigationLink(destination: FriendsRequestView().navigationBarHidden(true)) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.cardBackground)
+                                        .frame(width: 44, height: 44)
+                                        .overlay(
+                                            Circle().stroke(Color.cardBorder, lineWidth: 1)
+                                        )
+                                    
+                                    Image(systemName: "bell.badge.fill") // 通知アイコン
+                                        .font(.system(size: 20))
+                                        .foregroundColor(.white)
+                                }
+                            }
+                        }
+                        .padding(.horizontal)
+                        .padding(.bottom, 24)
+                        // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
                         // 2. 友人リスト (既存ロジック)
                         VStack(spacing: 12) {
@@ -107,15 +130,14 @@ struct FriendsView: View {
                         }
                         .padding(.horizontal)
                         
-                        // 3. Find Communities (ID検索機能実装済み)
+                        // 3. Find Communities (ID検索機能)
                         VStack(alignment: .leading, spacing: 16) {
                             Text("Find Communities")
                                 .font(.title2.weight(.bold))
                                 .foregroundColor(.white)
                             
-                            // ▼▼▼ 検索バー ▼▼▼
+                            // 検索バー
                             HStack(spacing: 0) {
-                                // 虫眼鏡アイコン (ボタンとしても機能)
                                 Button(action: {
                                     Task { await performSearch() }
                                 }) {
@@ -126,19 +148,17 @@ struct FriendsView: View {
                                 }
                                 .disabled(searchText.isEmpty || isSearching)
 
-                                // 入力フィールド
                                 TextField("Search by ID...", text: $searchText)
                                     .padding(.vertical, 16)
                                     .padding(.horizontal, 12)
                                     .foregroundColor(.white)
                                     .tint(.white)
-                                    .autocapitalization(.none) // ID用なので自動大文字オフ
-                                    .submitLabel(.search)      // キーボードの決定ボタンを「検索」に
+                                    .autocapitalization(.none)
+                                    .submitLabel(.search)
                                     .onSubmit {
                                         Task { await performSearch() }
                                     }
                                 
-                                // ローディングインジケータ
                                 if isSearching {
                                     ProgressView()
                                         .progressViewStyle(CircularProgressViewStyle(tint: .white))
@@ -147,7 +167,6 @@ struct FriendsView: View {
                             }
                             .background(Color.cardBackground)
                             .cornerRadius(.infinity)
-                            // ▲▲▲▲▲▲
                         }
                         .padding(.horizontal)
                         .padding(.top, 32)
@@ -156,7 +175,7 @@ struct FriendsView: View {
                 }
                 .navigationBarHidden(true)
                 
-                // ▼▼▼ 検索成功時の自動遷移定義 ▼▼▼
+                // 検索成功時の自動遷移
                 .navigationDestination(isPresented: $navigateToSearchResult) {
                     if let user = foundUser {
                         FriendsProfileView(user: user)
@@ -171,7 +190,7 @@ struct FriendsView: View {
         }
         .dismissKeyboardOnTap()
         
-        // ▼▼▼ 検索失敗時の赤いアラート ▼▼▼
+        // エラーアラート
         .alert("User Not Found", isPresented: $showErrorAlert) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -181,10 +200,7 @@ struct FriendsView: View {
     
     // MARK: - 検索実行ロジック
     private func performSearch() async {
-        // 空文字なら何もしない
         guard !searchText.isEmpty else { return }
-        
-        // キーボードを閉じる
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         
         isSearching = true
@@ -195,29 +211,18 @@ struct FriendsView: View {
         let db = Firestore.firestore()
         
         do {
-            // usersコレクションからIDを直接指定して取得
             let docRef = db.collection("users").document(targetID)
             let document = try await docRef.getDocument()
             
             if document.exists {
-                // ユーザーが見つかった場合
                 let user = try document.data(as: UserProfile.self)
-                
-                // --- 【拡張ポイント】ブロック・非公開チェック ---
-                // if user.isPrivate || blockedUsers.contains(user.id) {
-                //     self.errorMessage = "このユーザーは検索できません"
-                //     self.showErrorAlert = true
-                // } else { ... }
-                
                 self.foundUser = user
-                self.navigateToSearchResult = true // 遷移を実行
+                self.navigateToSearchResult = true
             } else {
-                // IDが存在しない場合
                 self.errorMessage = "ID: \(targetID) が見つかりませんでした。"
                 self.showErrorAlert = true
             }
         } catch {
-            // 通信エラーなど
             self.errorMessage = "検索中にエラーが発生しました。\n\(error.localizedDescription)"
             self.showErrorAlert = true
         }
@@ -226,7 +231,7 @@ struct FriendsView: View {
     }
 }
 
-// MARK: - 友人リストの各行
+// MARK: - 友人リストの各行 (デザイン部品)
 struct FriendRowView: View {
     let user: UserProfile
     let isOnline: Bool
@@ -300,7 +305,7 @@ struct FriendRowView: View {
     }
 }
 
-// MARK: - アバターとオンラインインジケータ
+// MARK: - アバターとオンラインインジケータ (デザイン部品)
 struct AvatarView: View {
     let user: UserProfile
     let isOnline: Bool
@@ -333,3 +338,6 @@ struct AvatarView: View {
         }
     }
 }
+
+
+

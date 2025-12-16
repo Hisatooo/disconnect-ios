@@ -8,14 +8,15 @@ struct FriendsProfileView: View {
     @StateObject private var viewModel = FriendsProfileViewModel()
     @EnvironmentObject private var uiState: UIStateModel
     
-    // ▼▼▼ 追加: キャンセル確認アラート用フラグ ▼▼▼
-    @State private var showCancelAlert = false
-    // ▲▲▲▲▲▲
+    // アラート制御用
+    @State private var showCancelAlert = false   // 申請キャンセル用
+    @State private var showUnfriendAlert = false // ▼▼▼ 追加: フレンド削除用 ▼▼▼
     
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
                 
+                // (ヘッダー、Bio、ユーザー情報は変更なしのため省略...既存のコードを維持してください)
                 // MARK: - ヘッダー (アイコンと名前)
                 VStack(spacing: 15) {
                     ZStack(alignment: .bottomTrailing) {
@@ -36,57 +37,39 @@ struct FriendsProfileView: View {
                             }
                         }
                     }
-                    
                     VStack(spacing: 5) {
-                        Text(user.display_name)
-                            .font(.title.bold())
-                            .foregroundColor(.white)
-                        
-                        Text(user.email)
-                            .font(.caption)
-                            .foregroundStyle(Color.gray)
+                        Text(user.display_name).font(.title.bold()).foregroundColor(.white)
+                        Text(user.email).font(.caption).foregroundStyle(Color.gray)
                     }
                 }
                 
-                // MARK: - Bio
                 if let bio = user.bio, !bio.isEmpty {
                     Text(bio)
-                        .font(.body)
-                        .foregroundColor(.white.opacity(0.9))
-                        .multilineTextAlignment(.center)
-                        .padding()
-                        .background(Color.white.opacity(0.05))
-                        .cornerRadius(12)
-                        .padding(.horizontal)
+                        .font(.body).foregroundColor(.white.opacity(0.9)).multilineTextAlignment(.center)
+                        .padding().background(Color.white.opacity(0.05)).cornerRadius(12).padding(.horizontal)
                 }
                 
-                // MARK: - ユーザー情報 (統計)
+                // 統計情報 (省略)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 15) {
                     InfoCard(icon: "hourglass", title: "Age", value: user.age != nil ? "\(user.age!)" : "-")
-                    
-                    if let lastTune = user.last_tunetime {
-                        InfoCard(icon: "clock.arrow.circlepath", title: "Last Session", value: formatTimeStringToDuration(lastTune))
-                    }
-                    if let longest = user.longest {
-                        InfoCard(icon: "trophy.fill", title: "Best Record", value: formatMinutesToDuration(longest))
-                    }
-                    if let sumAll = user.sum_all {
-                        InfoCard(icon: "chart.bar.fill", title: "Total Focus", value: formatMinutesToDuration(sumAll))
-                    }
-                    if let lastUpdated = user.lastUpdated {
-                        InfoCard(icon: "arrow.triangle.2.circlepath", title: "Updated", value: formatDate(lastUpdated))
-                    }
+                    if let lastTune = user.last_tunetime { InfoCard(icon: "clock.arrow.circlepath", title: "Last Session", value: formatTimeStringToDuration(lastTune)) }
+                    if let longest = user.longest { InfoCard(icon: "trophy.fill", title: "Best Record", value: formatMinutesToDuration(longest)) }
+                    if let sumAll = user.sum_all { InfoCard(icon: "chart.bar.fill", title: "Total Focus", value: formatMinutesToDuration(sumAll)) }
+                    if let lastUpdated = user.lastUpdated { InfoCard(icon: "arrow.triangle.2.circlepath", title: "Updated", value: formatDate(lastUpdated)) }
                 }
                 .padding(.horizontal)
                 
                 // MARK: - アクションボタン
                 VStack(spacing: 16) {
                     
-                    // フレンド申請ボタン
+                    // フレンド操作ボタン
                     Button {
+                        // ステータスに応じたアクション
                         if viewModel.friendStatus == .requestSent {
-                            // ▼▼▼ 修正: 即キャンセルではなくアラートを表示 ▼▼▼
                             showCancelAlert = true
+                        } else if viewModel.friendStatus == .isFriend {
+                            // ▼▼▼ 追加: 友達の場合は削除アラートを表示 ▼▼▼
+                            showUnfriendAlert = true
                         } else {
                             viewModel.addFriendRequest()
                         }
@@ -99,7 +82,6 @@ struct FriendsProfileView: View {
                         case .notFriend:
                             Label("Add Friend", systemImage: "person.badge.plus")
                         case .requestSent:
-                            // ▼▼▼ 修正: 申請中の表示 ▼▼▼
                             Label("Requesting Friend...", systemImage: "paperplane.fill")
                         case .error:
                             Label("Error - Retry", systemImage: "exclamationmark.triangle")
@@ -110,7 +92,7 @@ struct FriendsProfileView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(buttonBackgroundColor())
                     .cornerRadius(12)
-                    .disabled(!buttonIsEnabled())
+                    .disabled(!buttonIsEnabled()) // ← ここのロジックも下で修正しています
                     
                     
                     // メッセージボタン
@@ -124,10 +106,7 @@ struct FriendsProfileView: View {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(Color.white.opacity(0.1))
                                 .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                )
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.2), lineWidth: 1))
                         }
                     }
                 }
@@ -144,24 +123,30 @@ struct FriendsProfileView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         
         .navigationDestination(item: $viewModel.navigateToChat) { chat in
-            ChatView(chat: chat)
-                .environmentObject(uiState)
+            ChatView(chat: chat).environmentObject(uiState)
         }
         .onAppear {
             viewModel.setTargetUserAndCheckStatus(user: user)
         }
-        // ▼▼▼ 追加: キャンセル確認アラート ▼▼▼
+        // 申請キャンセルアラート
         .alert("申請をキャンセルしますか？", isPresented: $showCancelAlert) {
             Button("いいえ", role: .cancel) { }
-            Button("はい", role: .destructive) {
-                viewModel.cancelFriendRequest()
-            }
+            Button("はい", role: .destructive) { viewModel.cancelFriendRequest() }
         } message: {
             Text("相手への友達申請を取り消します。")
         }
+        // ▼▼▼ 追加: フレンド削除アラート ▼▼▼
+        .alert("フレンドを削除しますか？", isPresented: $showUnfriendAlert) {
+            Button("キャンセル", role: .cancel) { }
+            Button("削除", role: .destructive) {
+                viewModel.removeFriend()
+            }
+        } message: {
+            Text("\(user.display_name) さんをフレンドリストから削除します。\nお互いのリストから削除されます。")
+        }
     }
     
-    // MARK: - Helper Methods
+    // MARK: - Helper Methods (省略...既存のまま)
     private func formatMinutesToDuration(_ minutes: Int) -> String {
         let h = minutes / 60
         let m = minutes % 60
@@ -185,12 +170,11 @@ struct FriendsProfileView: View {
     }
     
     // MARK: - Button Logic
+    
     private func buttonBackgroundColor() -> Color {
         switch viewModel.friendStatus {
         case .isFriend: return Color.green.opacity(0.8)
-        case .requestSent:
-            // ▼▼▼ 修正: 申請中は待機中らしくグレー（または薄い色）にする ▼▼▼
-            return Color.gray.opacity(0.6)
+        case .requestSent: return Color.gray.opacity(0.6)
         case .notFriend, .error: return Color.blue
         case .unknown, .sendingRequest: return Color.blue.opacity(0.5)
         }
@@ -198,7 +182,8 @@ struct FriendsProfileView: View {
     
     private func buttonIsEnabled() -> Bool {
         switch viewModel.friendStatus {
-        case .notFriend, .error, .requestSent: return true
+        // ▼▼▼ 修正: .isFriend もボタンを押せるように true に変更 ▼▼▼
+        case .notFriend, .error, .requestSent, .isFriend: return true
         default: return false
         }
     }

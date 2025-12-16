@@ -61,9 +61,11 @@ class FriendsProfileViewModel: ObservableObject {
                     return
                 }
                 
-                // 2. 申請済みか確認 (相手の friendRequests 配列)
+                // 2. 申請済みか確認 (相手の friendsrequest 配列)
                 let targetUserDoc = try await db.collection("users").document(targetUid).getDocument()
-                if let requestsArray = targetUserDoc.data()?["friendRequests"] as? [String],
+                
+                // ▼▼▼ 修正: "friendRequests" -> "friendsrequest" ▼▼▼
+                if let requestsArray = targetUserDoc.data()?["friendsrequest"] as? [String],
                    requestsArray.contains(currentUid) {
                     self.friendStatus = .requestSent
                 } else {
@@ -86,8 +88,9 @@ class FriendsProfileViewModel: ObservableObject {
         Task {
             do {
                 let targetRef = db.collection("users").document(targetUid)
+                // ▼▼▼ 修正: "friendRequests" -> "friendsrequest" ▼▼▼
                 try await targetRef.updateData([
-                    "friendRequests": FieldValue.arrayUnion([currentUid])
+                    "friendsrequest": FieldValue.arrayUnion([currentUid])
                 ])
                 print("DEBUG: フレンド申請成功")
                 self.friendStatus = .requestSent
@@ -99,35 +102,66 @@ class FriendsProfileViewModel: ObservableObject {
     }
     
     // MARK: - 4. フレンド申請キャンセル (Array Remove)
+    func cancelFriendRequest() {
+        guard let currentUid = self.currentUserId, let targetUid = self.targetUser?.id else { return }
         
-        func cancelFriendRequest() {
-            guard let currentUid = self.currentUserId, let targetUid = self.targetUser?.id else { return }
+        Task {
+            do {
+                let targetRef = db.collection("users").document(targetUid)
+                
+                // ▼▼▼ 修正: "friendRequests" -> "friendsrequest" ▼▼▼
+                try await targetRef.updateData([
+                    "friendsrequest": FieldValue.arrayRemove([currentUid])
+                ])
+                
+                print("DEBUG: フレンド申請を取り消しました。")
+                self.friendStatus = .notFriend
+                
+            } catch {
+                print("DEBUG: 申請取り消しエラー: \(error.localizedDescription)")
+                self.friendStatus = .error
+            }
+        }
+    }
+    
+    // MARK: - 5. フレンド削除 (Unfriend)
+        func removeFriend() {
+            guard let myUid = currentUserId, let targetUid = targetUser?.id else { return }
             
-            // 処理中ステータスに変更（必要であれば）
-            // self.friendStatus = .sendingRequest
+            print("DEBUG: \(targetUid) とのフレンド解除処理を開始...")
             
             Task {
                 do {
-                    // -------------------------------------------------------------
-                    // 相手の 'friendRequests' 配列から自分のUIDを削除 (arrayRemove)
-                    // -------------------------------------------------------------
+                    let batch = db.batch()
+                    
+                    let myRef = db.collection("users").document(myUid)
                     let targetRef = db.collection("users").document(targetUid)
                     
-                    try await targetRef.updateData([
-                        "friendRequests": FieldValue.arrayRemove([currentUid])
-                    ])
+                    // 1. 自分の friends 配列から相手を削除
+                    batch.updateData([
+                        "friends": FieldValue.arrayRemove([targetUid])
+                    ], forDocument: myRef)
                     
-                    print("DEBUG: フレンド申請を取り消しました。")
+                    // 2. 相手の friends 配列から自分を削除
+                    batch.updateData([
+                        "friends": FieldValue.arrayRemove([myUid])
+                    ], forDocument: targetRef)
                     
-                    // ステータスを「友達ではない（申請可能）」に戻す
+                    // コミット
+                    try await batch.commit()
+                    
+                    print("DEBUG: ✅ フレンド解除完了")
+                    
+                    // ステータスを「友達ではない」に戻す
                     self.friendStatus = .notFriend
                     
                 } catch {
-                    print("DEBUG: 申請取り消しエラー: \(error.localizedDescription)")
+                    print("DEBUG: ❌ フレンド解除エラー: \(error.localizedDescription)")
                     self.friendStatus = .error
                 }
             }
         }
+    
     
     // MARK: - 3. メッセージ（チャットルーム検索/作成）ロジック
     func findOrCreateChatroom() {
@@ -142,10 +176,7 @@ class FriendsProfileViewModel: ObservableObject {
                 let snapshot = try await query.getDocuments()
                 
                 if let existingRoom = snapshot.documents.first {
-                    // --- 既存ルームへ遷移 ---
                     print("DEBUG: 既存チャットルームへ遷移")
-                    // ここでデコードに失敗する場合は、Firestore上のデータとChatモデルが一致していない可能性があります
-                    // ChatListViewの定義に合わせてデコードを試みます
                     if let chat = try? existingRoom.data(as: Chat.self) {
                         self.navigateToChat = chat
                     } else {
@@ -153,26 +184,21 @@ class FriendsProfileViewModel: ObservableObject {
                     }
                     
                 } else {
-                    // --- 新規作成して遷移 ---
                     print("DEBUG: 新規チャットルーム作成")
                     
-                    // Firestore保存用データ (created_atなどは保持しておきたい場合ここに入れる)
                     let newRoomData: [String: Any] = [
                         "joined": participants,
                         "created_at": Timestamp(date: Date()),
                         "updated_at": Timestamp(date: Date())
-                        // lastMessage はまだ無いので保存しない（または null）
                     ]
                     
                     let newRoomRef = try await chatroomsRef.addDocument(data: newRoomData)
                     
-                    // ▼▼▼ 修正箇所: Chatモデルの定義に合わせて初期化 ▼▼▼
                     let newChat = Chat(
                         id: newRoomRef.documentID,
                         joined: participants,
-                        lastMessage: nil // 新規なのでメッセージはなし
+                        lastMessage: nil
                     )
-                    // ▲▲▲▲▲▲
                     
                     self.navigateToChat = newChat
                 }

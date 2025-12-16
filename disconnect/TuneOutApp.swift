@@ -1,5 +1,6 @@
 import SwiftUI
 import FirebaseCore
+import FirebaseFirestore // データの取得に必要なので追加
 
 // MARK: - Main App Structure
 @main
@@ -9,8 +10,7 @@ struct TuneOutApp: App {
     // NavigationManagerの状態管理
     @StateObject private var navManager = NavigationManager.shared
     
-    // ★追加 1: ここで UIStateModel を初期化します
-    // これによりアプリが起動している間ずっとこのインスタンスが保持されます
+    // UIStateModelの初期化
     @StateObject private var uiState = UIStateModel()
     
     var body: some Scene {
@@ -21,12 +21,14 @@ struct TuneOutApp: App {
                     .navigationDestination(for: AppDestination.self) { destination in
                         switch destination {
                         case .chat(let chatId):
-                            // 実際のChatViewの実装に合わせて修正してください
-                            // 例: ChatView(chatId: chatId)
-                             Text("チャット画面 (ID: \(chatId))")
+                            // IDを使ってデータを取得し、ChatViewを表示するローダーを呼ぶ
+                            ChatLoaderView(chatId: chatId)
+                                .environmentObject(uiState)
                             
                         case .profile(let userId):
-                             Text("プロフィール画面 (ID: \(userId))")
+                            // IDを使ってデータを取得し、FriendsProfileViewを表示するローダーを呼ぶ
+                            ProfileLoaderView(userId: userId)
+                                .environmentObject(uiState)
                             
                         case .notificationList:
                             NotificationView()
@@ -36,10 +38,89 @@ struct TuneOutApp: App {
             // 環境オブジェクトとして navManager を注入
             .environmentObject(navManager)
             
-            // ★追加 2: ここで uiState を注入します
-            // これにより、NavigationStack内のすべての画面（ContentView, ChatViewなど）で
-            // @EnvironmentObject として uiState を安全に参照できるようになります
+            // 環境オブジェクトとして uiState を注入
             .environmentObject(uiState)
+        }
+    }
+}
+
+// MARK: - Helper Loaders
+// ナビゲーションや通知からIDだけ渡された時に、Firestoreからデータを取得して画面を表示するための補助View
+
+/// IDからChat情報を取得してChatViewを表示する
+struct ChatLoaderView: View {
+    let chatId: String
+    @State private var chat: Chat?
+    @State private var isLoading = true
+    
+    var body: some View {
+        Group {
+            if let chat = chat {
+                ChatView(chat: chat)
+            } else if isLoading {
+                ProgressView("Loading Chat...")
+                    .navigationBarTitleDisplayMode(.inline)
+            } else {
+                Text("Chat not found")
+                    .foregroundColor(.gray)
+            }
+        }
+        .onAppear {
+            fetchChat()
+        }
+    }
+    
+    private func fetchChat() {
+        Firestore.firestore().collection("chatroom").document(chatId).getDocument { snapshot, error in
+            isLoading = false
+            if let document = snapshot, document.exists {
+                do {
+                    self.chat = try document.data(as: Chat.self)
+                } catch {
+                    print("Error decoding chat: \(error)")
+                }
+            } else {
+                print("Error fetching chat: \(error?.localizedDescription ?? "Unknown error")")
+            }
+        }
+    }
+}
+
+/// IDからUserProfileを取得してFriendsProfileViewを表示する
+struct ProfileLoaderView: View {
+    let userId: String
+    @State private var user: UserProfile?
+    @State private var isLoading = true
+    
+    var body: some View {
+        Group {
+            if let user = user {
+                FriendsProfileView(user: user)
+            } else if isLoading {
+                ProgressView("Loading Profile...")
+                    .navigationBarTitleDisplayMode(.inline)
+            } else {
+                Text("User not found")
+                    .foregroundColor(.gray)
+            }
+        }
+        .onAppear {
+            fetchUserProfile()
+        }
+    }
+    
+    private func fetchUserProfile() {
+        Firestore.firestore().collection("users").document(userId).getDocument { snapshot, error in
+            isLoading = false
+            if let document = snapshot, document.exists {
+                do {
+                    self.user = try document.data(as: UserProfile.self)
+                } catch {
+                    print("Error decoding user: \(error)")
+                }
+            } else {
+                print("Error fetching user: \(error?.localizedDescription ?? "Unknown error")")
+            }
         }
     }
 }
