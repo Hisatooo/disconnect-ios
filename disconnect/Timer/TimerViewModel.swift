@@ -49,10 +49,12 @@ class TimerViewModel: ObservableObject {
 
     // MARK: - Firestore: Global Schedule
     
+    // ▼▼▼ ここを修正しました ▼▼▼
     func listenForGlobalSchedule() {
         print("DEBUG: [GlobalSchedule] Start listening...")
         
-        globalScheduleListener = db.collection("config").document("global_schedule")
+        // 変更点1: ドキュメントパスを 'schedule_jp' に変更
+        globalScheduleListener = db.collection("config").document("schedule_jp")
             .addSnapshotListener { [weak self] snapshot, error in
                 Task { @MainActor [weak self] in
                     guard let self = self else { return }
@@ -71,10 +73,13 @@ class TimerViewModel: ObservableObject {
                     // 取得した生データを出力
                     print("DEBUG: [GlobalSchedule] Raw Data: \(data)")
                     
-                    guard let title = data["title"] as? String,
-                          let startTimestamp = data["schedule_start_time"] as? Timestamp,
-                          let endTimestamp = data["schedule_end_time"] as? Timestamp else {
-                        print("DEBUG: [GlobalSchedule] Missing required fields (title, schedule_start_time, or schedule_end_time).")
+                    // 変更点2: フィールド名を Cloud Functions に合わせる
+                    // title はDBにないので固定文字を設定
+                    let title = "一斉デトックス"
+                    
+                    guard let startTimestamp = data["lockStartTime"] as? Timestamp,
+                          let endTimestamp = data["lockEndTime"] as? Timestamp else {
+                        print("DEBUG: [GlobalSchedule] Missing required fields (lockStartTime or lockEndTime).")
                         self.scheduledSession = nil
                         return
                     }
@@ -94,8 +99,9 @@ class TimerViewModel: ObservableObject {
                         return
                     }
                     
-                    // 2. 通知開始時刻 (notification_time) のチェック
-                    if let notificationTimestamp = data["notification_time"] as? Timestamp {
+                    // 2. 通知開始時刻 (notificationTime) のチェック
+                    // 変更点3: フィールド名を 'notificationTime' に変更
+                    if let notificationTimestamp = data["notificationTime"] as? Timestamp {
                         let notificationDate = notificationTimestamp.dateValue()
                         print("DEBUG: [GlobalSchedule] Notification Time: \(notificationDate)")
                         
@@ -107,7 +113,8 @@ class TimerViewModel: ObservableObject {
                             print("DEBUG: [GlobalSchedule] Notification Time Passed. Showing session.")
                         }
                     } else {
-                        print("DEBUG: [GlobalSchedule] 'notification_time' field not found. Showing session by default.")
+                        // notificationTimeがない場合は、開始時刻を基準にするなどのフォールバック
+                        print("DEBUG: [GlobalSchedule] 'notificationTime' field not found. Showing session by default.")
                     }
                     
                     // 所要時間 (分)
@@ -134,6 +141,7 @@ class TimerViewModel: ObservableObject {
                 }
             }
     }
+    // ▲▲▲ 修正ここまで ▲▲▲
     
     func cancelScheduledSession() {
         print("DEBUG: [GlobalSchedule] User cancelled scheduled session manually.")
@@ -322,12 +330,12 @@ class TimerViewModel: ObservableObject {
     }
     
     private func updateUserStats(uid: String, startTime: Date, endTime: Date, elapsedTime: TimeInterval) {
-            // ログ用データ (秒単位の正確な時間を残すため、ここはこのままでもOKですが、必要なら分に直しても良いです)
+            // ログ用データ
             let timerLogData: [String: Any] = [
                 "userId": uid,
                 "start": Timestamp(date: startTime),
                 "end": Timestamp(date: endTime),
-                "duration_sec": elapsedTime // 秒数も念のためログに残すと分析に役立ちます
+                "duration_sec": elapsedTime
             ]
             db.collection("timers").addDocument(data: timerLogData)
 
@@ -341,19 +349,13 @@ class TimerViewModel: ObservableObject {
                     return nil
                 }
 
-                // ▼▼▼ 変更点: Int (分単位) として取得 ▼▼▼
                 let sumAll = userDocument.data()?["sum_all"] as? Int ?? 0
                 var sumWeek = userDocument.data()?["sum_week"] as? Int ?? 0
                 let longest = userDocument.data()?["longest"] as? Int ?? 0
                 let lastUpdated = (userDocument.data()?["lastUpdated"] as? Timestamp)?.dateValue()
 
-                // ▼▼▼ 変更点: 秒 -> 分 への変換 (切り捨て) ▼▼▼
-                // 例: 1分30秒 (90秒) -> 1分
                 let elapsedMinutes = Int(elapsedTime / 60)
                 
-                // 0分(1分未満)だった場合、記録しないなら return nil しても良いですが、
-                // ここでは0分として加算処理を続けます (実質変化なし)
-
                 let calendar = Calendar.current
                 let today = Date()
                 
@@ -362,24 +364,19 @@ class TimerViewModel: ObservableObject {
                     sumWeek = 0
                 }
                 
-                // ▼▼▼ 変更点: Int (分単位) での計算 ▼▼▼
                 let newSumAll = sumAll + elapsedMinutes
                 let newSumWeek = sumWeek + elapsedMinutes
                 let newLongest = max(longest, elapsedMinutes)
                 
-                // last_tunetime (4桁の文字列 "0130" 形式) の生成
-                // ここでは「今回の時間(分)」を HHmm 形式の文字列にする例です
-                // 例: 90分 -> 1時間30分 -> "0130"
                 let hours = elapsedMinutes / 60
                 let minutes = elapsedMinutes % 60
                 let lastTuneTimeString = String(format: "%02d%02d", hours, minutes)
 
-                // ▼▼▼ 保存データの作成 ▼▼▼
                 transaction.updateData([
-                    "sum_all": newSumAll,       // Int (分)
-                    "sum_week": newSumWeek,     // Int (分)
-                    "longest": newLongest,      // Int (分)
-                    "last_tunetime": lastTuneTimeString, // String ("HHmm")
+                    "sum_all": newSumAll,
+                    "sum_week": newSumWeek,
+                    "longest": newLongest,
+                    "last_tunetime": lastTuneTimeString,
                     "lastUpdated": Timestamp(date: today)
                 ], forDocument: userRef)
 

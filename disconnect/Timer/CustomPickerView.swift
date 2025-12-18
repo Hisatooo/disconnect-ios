@@ -19,7 +19,10 @@ struct CustomPickerView: UIViewRepresentable {
             uiView.selectRow(selectedHour, inComponent: 0, animated: false)
         }
         
-        let minuteRow = selectedMinute / 5
+        // 【修正】: 分の行計算
+        // 0分 -> 0行目, 15分 -> 1行目, 30分 -> 2行目, 45分 -> 3行目
+        let minuteRow = selectedMinute / 15
+        
         if uiView.selectedRow(inComponent: 1) != minuteRow {
             uiView.selectRow(minuteRow, inComponent: 1, animated: false)
         }
@@ -42,7 +45,12 @@ struct CustomPickerView: UIViewRepresentable {
         }
 
         func pickerView(_ pickerView: UIPickerView, numberOfRowsInComponent component: Int) -> Int {
-            return component == 0 ? 24 : 12
+            if component == 0 {
+                return 24 // 時間: 0~23
+            } else {
+                // 【修正】: 分: 0, 15, 30, 45 の4択
+                return 4
+            }
         }
         
         // MARK: - Layout
@@ -60,7 +68,18 @@ struct CustomPickerView: UIViewRepresentable {
         func pickerView(_ pickerView: UIPickerView, viewForRow row: Int, forComponent component: Int, reusing view: UIView?) -> UIView {
             let label = (view as? UILabel) ?? UILabel()
             
-            let value = (component == 0) ? row : row * 5
+            let value: Int
+            if component == 0 {
+                value = row
+            } else {
+                // 【修正】: 15分刻みの表示
+                // row 0 -> 00
+                // row 1 -> 15
+                // row 2 -> 30
+                // row 3 -> 45
+                value = row * 15
+            }
+            
             label.text = String(format: "%02d", value)
             
             label.textColor = .white
@@ -74,13 +93,14 @@ struct CustomPickerView: UIViewRepresentable {
         // MARK: - Selection Handling
 
         func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
-            // 変数に入れ直さず、直接計算してチェックする方式に変更
             
             // 1. 選択された「時」を取得
             let hour = pickerView.selectedRow(inComponent: 0)
             
-            // 2. 選択された「分」を取得 (行番号 × 5)
-            let minute = pickerView.selectedRow(inComponent: 1) * 5
+            // 2. 選択された「分」を取得
+            // 【修正】: 行番号 × 15 で計算
+            let minuteRow = pickerView.selectedRow(inComponent: 1)
+            let minute = minuteRow * 15
             
             if parent.selectedHour != hour {
                 parent.selectedHour = hour

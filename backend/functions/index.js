@@ -1,16 +1,28 @@
-// Firebase Functions v2モジュールをインポート
+/**
+ * index.js - Firebase Cloud Functions
+ * * 依存ライブラリ:
+ * npm install firebase-functions firebase-admin luxon
+ */
+
 const {onDocumentCreated} = require("firebase-functions/v2/firestore");
+const {onRequest} = require("firebase-functions/v2/https");
 const {initializeApp} = require("firebase-admin/app");
-const {getFirestore} = require("firebase-admin/firestore");
+const {getFirestore, FieldValue} = require("firebase-admin/firestore");
 const {getMessaging} = require("firebase-admin/messaging");
 const logger = require("firebase-functions/logger");
+const {DateTime} = require("luxon");
 
 // Firebase Admin SDKを初期化
 initializeApp();
 
+// Firestoreインスタンスを保持
+const db = getFirestore();
+
 /**
- * Firestoreの 'chats/{chatId}/messages/{messageId}' に
- * 新しいメッセージが作成されたときにトリガーされる関数 (v2)
+ * ----------------------------------------------------------------------
+ * 既存関数 1: チャットメッセージ通知
+ * Firestoreの 'chats/{chatId}/messages/{messageId}' トリガー
+ * ----------------------------------------------------------------------
  */
 exports.sendNewMessageNotification = onDocumentCreated(
     "chats/{chatId}/messages/{messageId}",
@@ -23,8 +35,7 @@ exports.sendNewMessageNotification = onDocumentCreated(
       const messageText = newMessage.text;
       const chatId = event.params.chatId;
 
-      const chatDoc = await getFirestore()
-          .collection("chats").doc(chatId).get();
+      const chatDoc = await db.collection("chats").doc(chatId).get();
       if (!chatDoc.exists) {
         logger.log("チャットドキュメントが見つかりません:", chatId);
         return;
@@ -37,8 +48,7 @@ exports.sendNewMessageNotification = onDocumentCreated(
         return;
       }
 
-      const tokensSnapshot = await getFirestore()
-          .collection("users").doc(recipientId)
+      const tokensSnapshot = await db.collection("users").doc(recipientId)
           .collection("tokens").get();
 
       if (tokensSnapshot.empty) {
@@ -49,7 +59,6 @@ exports.sendNewMessageNotification = onDocumentCreated(
       const recipientTokens = tokensSnapshot.docs.map((doc) => doc.id);
 
       // メッセージ通知のペイロード作成
-      // chatId を contentID としても送信し、アプリ側の処理を統一します
       const message = {
         tokens: recipientTokens,
         notification: {
@@ -58,11 +67,9 @@ exports.sendNewMessageNotification = onDocumentCreated(
         },
         data: {
           type: "message",
-          contentID: chatId, // アプリ側で統一的にアクセスできるよう contentID にも入れる
+          contentID: chatId,
           chatId: chatId,
-          // 後方互換のため残す
         },
-        // iOS用設定 (APNs)
         apns: {
           payload: {
             aps: {
@@ -88,8 +95,8 @@ exports.sendNewMessageNotification = onDocumentCreated(
         }
 
         logger.log(
-            "メッセージ通知送信完了:",
-            `成功: ${response.successCount}件, 失敗: ${response.failureCount}件`,
+            "メッセージ通知送信完了: " +
+          `成功 ${response.successCount}件, 失敗 ${response.failureCount}件`,
         );
       } catch (error) {
         logger.error("メッセージ通知の送信処理でエラーが発生:", error);
@@ -98,8 +105,10 @@ exports.sendNewMessageNotification = onDocumentCreated(
 );
 
 /**
- * Firestoreの 'users/{userId}/notifications/{notificationId}' に
- * 通知ドキュメントが作成されたときにトリガーされる関数
+ * ----------------------------------------------------------------------
+ * 既存関数 2: アプリ内通知 (System, Like, etc.)
+ * Firestoreの 'users/{userId}/notifications/{notificationId}' トリガー
+ * ----------------------------------------------------------------------
  */
 exports.sendAppNotification = onDocumentCreated(
     "users/{userId}/notifications/{notificationId}",
@@ -116,8 +125,6 @@ exports.sendAppNotification = onDocumentCreated(
       const body = notificationData.main;
       const type = notificationData.type || "system";
       const senderName = notificationData.senderName || "誰か";
-
-      // 遷移先ID (contentID) の取得
       const contentID = notificationData.contentID || "";
 
       // タイトルの自動補完
@@ -146,8 +153,7 @@ exports.sendAppNotification = onDocumentCreated(
         }
       }
 
-      const tokensSnapshot = await getFirestore()
-          .collection("users").doc(recipientId)
+      const tokensSnapshot = await db.collection("users").doc(recipientId)
           .collection("tokens").get();
 
       if (tokensSnapshot.empty) {
@@ -156,17 +162,13 @@ exports.sendAppNotification = onDocumentCreated(
       }
 
       const recipientTokens = tokensSnapshot.docs.map((doc) => doc.id);
-
       const soundSetting = notificationData.withsound ? "default" : undefined;
 
-      // データペイロードの構築
-      // contentIDを必須としつつ、将来のロック機能用パラメータも含める
       const dataPayload = {
         type: type,
         notificationId: event.params.notificationId,
         senderUid: notificationData.senderUid || "",
-        contentID: contentID, // ここで送信
-        // アプリロック機能用のパラメータがあれば含める (文字列に変換して送信)
+        contentID: contentID,
         lockDuration: notificationData.lockDuration ?
           String(notificationData.lockDuration) : "",
         scheduledTime: notificationData.scheduledTime ?
@@ -180,7 +182,6 @@ exports.sendAppNotification = onDocumentCreated(
           body: body,
         },
         data: dataPayload,
-        // iOS用設定 (APNs)
         apns: {
           payload: {
             aps: {
@@ -206,11 +207,127 @@ exports.sendAppNotification = onDocumentCreated(
         }
 
         logger.log(
-            "アプリ通知送信完了:",
-            `成功: ${response.successCount}件, 失敗: ${response.failureCount}件`,
+            "アプリ通知送信完了: " +
+          `成功 ${response.successCount}件, 失敗 ${response.failureCount}件`,
         );
       } catch (error) {
         logger.error("アプリ通知の送信処理でエラーが発生:", error);
+      }
+    },
+);
+
+/**
+ * ----------------------------------------------------------------------
+ * 新規関数: 全体ロックのスケジュール自動更新 (Topic通知付き)
+ * Body または Query からパラメータを受け取る。なければエラーにする。
+ * ----------------------------------------------------------------------
+ */
+exports.updateDailySchedule = onRequest(
+    {
+      region: "asia-northeast1",
+      timeoutSeconds: 60,
+      memory: "256MiB",
+    },
+    async (req, res) => {
+      // 1. デバッグログ
+      logger.info("Request Query:", req.query);
+      logger.info("Request Body:", req.body);
+
+      // 2. パラメータの取得
+      const region = req.query.region || req.body.region;
+      const timezone = req.query.timezone || req.body.timezone;
+
+      // パラメータがない場合のエラー処理
+      if (!region || !timezone) {
+        logger.error("Missing parameters. Input was:", {
+          query: req.query,
+          body: req.body,
+        });
+        res.status(400).send("Bad Request: Missing 'region' or 'timezone'");
+        return;
+      }
+
+      logger.info(
+          `Starting schedule update for Region: ${region}, ` +
+          `Timezone: ${timezone}`,
+      );
+
+      try {
+        const now = DateTime.now().setZone(timezone);
+
+        if (!now.isValid) {
+          throw new Error(`Invalid timezone: ${timezone}`);
+        }
+
+        // 3. ロック時間の生成
+        const startHour = Math.floor(Math.random() * (22 - 18 + 1)) + 18;
+        const startMinute = Math.floor(Math.random() * 60);
+        const durationMinutes = 60;
+
+        const lockStart = now.set({
+          hour: startHour,
+          minute: startMinute,
+          second: 0,
+          millisecond: 0,
+        });
+        const lockEnd = lockStart.plus({minutes: durationMinutes});
+
+        // 【修正点1】アプリ表示開始時間を「今すぐ(now)」に変更
+        // これで朝の通知直後にアプリを開いても予定が表示されます
+        const notificationTime = now;
+
+        // 4. Firestoreへの書き込み
+        const docId = `schedule_${region}`;
+
+        const data = {
+          region: region,
+          targetDate: now.toFormat("yyyy-MM-dd"),
+          notificationTime: notificationTime.toJSDate(),
+          lockStartTime: lockStart.toJSDate(),
+          lockEndTime: lockEnd.toJSDate(),
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+
+        await db.collection("config").doc(docId).set(data);
+
+        // 5. FCM Topic Messaging 送信処理
+        const topicName = "daily_schedule";
+        const message = {
+          topic: topicName,
+          notification: {
+            title: "一斉デトックスの予定",
+            // 【修正点2】通知文面を「XX:XXから開始です」に変更
+            // now ではなく lockStart の時間を表示します
+            body: `今日のデトックスは ${lockStart.toFormat("HH:mm")} ` +
+                  "から開始です。準備しましょう！",
+          },
+          data: {
+            type: "system",
+            contentID: docId,
+            click_action: "FLUTTER_NOTIFICATION_CLICK",
+          },
+          apns: {
+            payload: {
+              aps: {
+                sound: "default",
+                badge: 1,
+              },
+            },
+          },
+        };
+
+        await getMessaging().send(message);
+        logger.info(`Topic message sent to ${topicName}`);
+
+        // 完了ログ
+        logger.info(
+            `Schedule updated for ${region} (${timezone}): ` +
+          `${lockStart.toISO()}`,
+        );
+        res.status(200).send(`Success: Updated ${docId}`);
+      } catch (error) {
+        logger.error("Error updating schedule:", error);
+        res.status(500).send(`Internal Server Error: ${error.message}`);
       }
     },
 );
