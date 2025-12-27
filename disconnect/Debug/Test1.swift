@@ -1,93 +1,107 @@
 import SwiftUI
-import FirebaseFirestore // ★ インポートを追加
+import FirebaseFirestore
 
-struct Test1View: View { // ★ あなたのView名に読み替えてください
+struct Test1View: View {
     
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
-    @State private var testFeedbackMessage = "" // テスト結果表示用（任意）
+    
+    // ★ App GroupのUserDefaultsを直接監視します
+    // これにより、Extensionが裏で値を書き換えると自動的にUIが更新されます
+    @AppStorage("MonitorStatus", store: UserDefaults(suiteName: "group.-dis-connect"))
+    var monitorStatus: String = "idle" // 初期値
+    
+    @State private var feedbackMessage = ""
 
-    // Firestoreからスケジュールを読み込み、OSに登録する関数
-    func fetchScheduleAndStartMonitoring() {
-        let db = Firestore.firestore()
-        
-        print("Firestoreからスケジュールを読み込みます...")
-        self.testFeedbackMessage = "読み込み中..."
-        
-        db.collection("config").document("global_schedule").getDocument { (document, error) in
-            
-            // ★ 修正点 ★
-            // Firestoreのコールバックを MainActor で包む
-            Task {
-                await MainActor.run {
-                    
-                    // --- 以下、既存のロジックをこの中に入れる ---
-                    
-                    if let error = error {
-                        let errorMessage = "Error getting schedule: \(error.localizedDescription)"
-                        print(errorMessage)
-                        self.testFeedbackMessage = errorMessage
-                        return
-                    }
-                    
-                    guard let document = document, document.exists, let data = document.data() else {
-                        let errorMessage = "Schedule document does not exist"
-                        print(errorMessage)
-                        self.testFeedbackMessage = errorMessage
-                        return
-                    }
-                    
-                    guard let startTime = (data["schedule_start_time"] as? Timestamp)?.dateValue(),
-                          let endTime = (data["schedule_end_time"] as? Timestamp)?.dateValue() else {
-                        let errorMessage = "Failed to parse start/end time from Firestore"
-                        print(errorMessage)
-                        self.testFeedbackMessage = errorMessage
-                        return
-                    }
-                    
-                    print("スケジュール取得成功。OSに登録します。")
-                    print("開始時刻: \(startTime)")
-                    print("終了時刻: \(endTime)")
-
-                    // ★ エラーが起きていた行
-                    self.screenTimeManager.scheduleRestriction(startTime: startTime, endTime: endTime)
-                    
-                    let successMessage = "スケジュール登録完了！\n開始: \(startTime.formatted(date: .omitted, time: .shortened))"
-                    print(successMessage)
-                    self.testFeedbackMessage = successMessage
-                    
-                    // --- ここまで ---
-                }
-            }
+    // ステータスに応じた表示テキストと色
+    var statusDisplay: (text: String, color: Color, icon: String) {
+        switch monitorStatus {
+        case "waiting":
+            return ("ロック待機中...", .orange, "clock")
+        case "locked":
+            return ("アプリロック中", .red, "lock.fill")
+        case "finished":
+            return ("ロック終了", .green, "checkmark.circle.fill")
+        default:
+            return ("未設定", .gray, "minus.circle")
         }
     }
-    
+
     var body: some View {
-        VStack {
-            // ... (あなたの既存のView) ...
+        VStack(spacing: 30) {
             
-            // --- ▼ テスト用のUI ▼ ---
-            VStack {
-                Text("--- デバッグ用 ---")
-                    .font(.caption)
+            // --- ステータス表示エリア ---
+            VStack(spacing: 10) {
+                Text("現在のステータス")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                 
-                Button("【テスト】スケジュールロック登録") {
-                    // Firestoreのダミーデータ（5分後）を読み込む
-                    fetchScheduleAndStartMonitoring()
+                HStack {
+                    Image(systemName: statusDisplay.icon)
+                    Text(statusDisplay.text)
                 }
+                .font(.title2)
+                .fontWeight(.bold)
+                .foregroundStyle(statusDisplay.color)
                 .padding()
-                .background(Color.orange)
-                .foregroundColor(.white)
-                .cornerRadius(10)
+                .background(statusDisplay.color.opacity(0.1))
+                .cornerRadius(12)
                 
-                Text(testFeedbackMessage)
-                    .font(.caption)
-                    .padding(.top, 5)
+                // 状態確認用の生データ表示（デバッグ用）
+                Text("Raw Value: \(monitorStatus)")
+                    .font(.caption2)
+                    .foregroundStyle(.gray)
             }
             .padding()
-            // --- ▲ テスト用のUI ▲ ---
-
-            // ... (あなたの既存のView) ...
+            .background(Color(uiColor: .systemGroupedBackground))
+            .cornerRadius(15)
+            
+            Divider()
+            
+            // --- デバッグ操作エリア ---
+            VStack(spacing: 20) {
+                Text("デバッグ操作")
+                    .font(.headline)
+                
+                Button(action: {
+                    // デバッグ関数を発火
+                    screenTimeManager.startDebugSimulation()
+                    feedbackMessage = "スケジュールを登録しました。\n数秒後にロックが開始されます。"
+                }) {
+                    VStack {
+                        Text("今すぐ20分ロックを開始")
+                            .fontWeight(.bold)
+                        Text("(デバッグ用シミュレーション)")
+                            .font(.caption)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+                }
+                
+                // リセットボタン（テストをやり直したい時用）
+                Button("ステータスをリセット") {
+                    monitorStatus = "idle"
+                    screenTimeManager.stopRestriction()
+                    feedbackMessage = "ステータスをリセットしました"
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal)
+            
+            // フィードバックメッセージ
+            if !feedbackMessage.isEmpty {
+                Text(feedbackMessage)
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .padding()
+            }
+            
+            Spacer()
         }
+        .padding()
     }
 }
