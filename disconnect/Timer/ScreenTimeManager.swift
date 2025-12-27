@@ -7,13 +7,17 @@ import Combine
 @MainActor
 class ScreenTimeManager: ObservableObject {
     
-    
+    // App Groupの設定 (Extensionと合わせる必要があります)
     private let userDefaultsSuiteName = "group.-dis-connect"
     
     @Published var selection = FamilyActivitySelection()
     
     private let center = DeviceActivityCenter()
     let userDefaultsKey = "ScreenTimeSelection" // App Group内で使うキー名
+    
+    // UIの状態管理用キー (Extensionと共通)
+    let statusKey = "MonitorStatus"
+    
     private var cancellables = Set<AnyCancellable>()
     
     // シールド設定を管理するストア
@@ -69,7 +73,6 @@ class ScreenTimeManager: ObservableObject {
     
     // MARK: - スケジュールロック
     
-    /// Firebaseから受け取ったスケジュールで、未来のロックをOSに登録する
     func scheduleRestriction(startTime: Date, endTime: Date) {
         
         guard endTime > Date() else {
@@ -78,29 +81,22 @@ class ScreenTimeManager: ObservableObject {
         }
         
         let calendar = Calendar.current
-        let startComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: startTime)
-        let endComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: endTime)
+        let startComponents = calendar.dateComponents([.hour, .minute, .second], from: startTime)
+        let endComponents = calendar.dateComponents([.hour, .minute, .second], from: endTime)
         
         let schedule = DeviceActivitySchedule(
             intervalStart: startComponents,
             intervalEnd: endComponents,
-            repeats: false
-        )
-        
-        let event = DeviceActivityEvent(
-            applications: selection.applicationTokens,
-            categories: selection.categoryTokens,
-            webDomains: selection.webDomainTokens,
-            threshold: DateComponents(second: 1)
+            repeats: false // 1回きり
         )
         
         do {
-            try center.startMonitoring(.scheduled, during: schedule, events: [.activity: event])
+            try center.startMonitoring(.scheduled, during: schedule)
             
-            // 【修正箇所1】 .specific() で包むことでエラーを解消
-            store.shield.applications = selection.applicationTokens
-            store.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
-            store.shield.webDomains = selection.webDomainTokens
+            // ★追加: 本番スケジュール登録時も「待機中」にしておくと親切です
+            if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
+                userDefaults.set("waiting", forKey: statusKey)
+            }
             
             print("ScreenTimeのスケジュール登録に成功しました。")
             print("開始: \(startTime), 終了: \(endTime)")
@@ -111,15 +107,13 @@ class ScreenTimeManager: ObservableObject {
 
     // MARK: - 手動ロック
     
-    /// 「今すぐ」手動でロックを開始する
     func startRestriction(durationInMinutes: Int) {
-        print("Starting manual restriction with \(selection.applicationTokens.count) selected apps.")
         let now = Date()
         let endDate = now.addingTimeInterval(TimeInterval(durationInMinutes * 60))
         
         let calendar = Calendar.current
-        let startComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: now)
-        let endComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: endDate)
+        let startComponents = calendar.dateComponents([.hour, .minute, .second], from: now)
+        let endComponents = calendar.dateComponents([.hour, .minute, .second], from: endDate)
         
         let schedule = DeviceActivitySchedule(
             intervalStart: startComponents,
@@ -127,35 +121,78 @@ class ScreenTimeManager: ObservableObject {
             repeats: false
         )
         
-        let event = DeviceActivityEvent(
-            applications: selection.applicationTokens,
-            categories: selection.categoryTokens,
-            webDomains: selection.webDomainTokens,
-            threshold: DateComponents(second: 1)
-        )
-        
         do {
-            try center.startMonitoring(.manual, during: schedule, events: [.activity: event])
+            try center.startMonitoring(.manual, during: schedule)
             
-            // 【修正箇所2】 手動ロックにもシールド適用処理を追加（これが無いとロックされません）
-            store.shield.applications = selection.applicationTokens
-            store.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
-            store.shield.webDomains = selection.webDomainTokens
+            // 手動の場合は「即時」開始に近いですが、Extensionが起動するまでの一瞬の間も「waiting」としておきます
+            if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
+                userDefaults.set("waiting", forKey: statusKey)
+            }
             
-            print("ScreenTimeの手動監視を開始し、シールドを適用しました。")
+            print("ScreenTimeの手動監視を登録しました。")
         } catch {
             print("ScreenTimeの手動監視の開始に失敗しました: \(error)")
         }
     }
     
-    // MARK: - 監視停止
+    // MARK: - デバッグ用 (ここを修正しました)
+    func startDebugSimulation() {
+        print("----- デバッグ用スケジュール登録を開始します -----")
+        
+        let now = Date()
+        let startTime = now.addingTimeInterval(60) // 1分後に開始
+        let endTime = startTime.addingTimeInterval(20 * 60) // その20分後に終了
+        
+        let calendar = Calendar.current
+        
+        // 秒(.second)まで指定することで、テストの精度を高めます
+        let startComponents = calendar.dateComponents([.hour, .minute, .second], from: startTime)
+        let endComponents = calendar.dateComponents([.hour, .minute, .second], from: endTime)
+        
+        // スケジュール定義
+        let schedule = DeviceActivitySchedule(
+            intervalStart: startComponents,
+            intervalEnd: endComponents,
+            repeats: false
+        )
+        
+        do {
+            // 念のため、既存のスケジュールを一度クリアしてから登録します
+            center.stopMonitoring([.scheduled])
+            
+            // .scheduled という名前で登録
+            try center.startMonitoring(.scheduled, during: schedule)
+            
+            // 【★ここが重要な追加点です★】
+            // Extensionが起動するまでの間（今の例だと1分間）、UIを「待機中」にします。
+            // これを書かないと、Viewはずっと「未設定」のままになってしまいます。
+            if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
+                userDefaults.set("waiting", forKey: statusKey)
+            }
+            
+            print("✅ デバッグスケジュール登録成功")
+            print("開始時刻: \(startComponents.hour!):\(startComponents.minute!):\(startComponents.second!)")
+            print("終了時刻: \(endComponents.hour!):\(endComponents.minute!):\(endComponents.second!)")
+            print("👉 1分後にExtension側の intervalDidStart が呼ばれ、ロックが始まります。")
+            
+        } catch {
+            print("❌ デバッグスケジュール登録失敗: \(error.localizedDescription)")
+        }
+    }
     
+    // MARK: - 監視停止
     func stopRestriction() {
         center.stopMonitoring([.manual, .scheduled])
         
+        // シールド解除（念の為）
         store.shield.applications = nil
         store.shield.applicationCategories = nil
         store.shield.webDomains = nil
+        
+        // ★追加: ステータスをリセット
+        if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
+            userDefaults.set("idle", forKey: statusKey)
+        }
         
         print("ScreenTimeの全監視を停止しました。")
     }
