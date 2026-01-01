@@ -1,14 +1,6 @@
-//
-//  SettingsView.swift
-//  disconnect
-//
-//  Created by 牛嶋　叶志朗 on 2025/09/15.
-//
-
-
 import SwiftUI
 
-struct SettingsView: View {
+struct GoDebugView: View {
     @Environment(\.dismiss) var dismiss
 
     var body: some View {
@@ -52,7 +44,7 @@ struct SettingsView: View {
     }
 }
 
-struct SettingsView_Previews: PreviewProvider {
+struct GoDebugView_Previews: PreviewProvider {
     static var previews: some View {
         SettingsView()
     }
