@@ -9,7 +9,7 @@ struct BlockedAppsSection: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Blocked Apps")
+                Text("Disconnectリスト")
                     .font(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundColor(.white)
@@ -29,7 +29,7 @@ struct BlockedAppsSection: View {
                     if screenTimeManager.selection.applicationTokens.isEmpty &&
                         screenTimeManager.selection.categoryTokens.isEmpty &&
                         screenTimeManager.selection.webDomainTokens.isEmpty {
-                        Text("No apps selected")
+                        Text("アプリが何も選択されていません")
                             .font(.caption)
                             .foregroundColor(Color.textSub.opacity(0.5))
                             .padding(.vertical, 12)
@@ -63,7 +63,7 @@ struct BlockedAppsSection: View {
             
             Button(action: onTapManage) {
                 HStack {
-                    Text("Manage Apps")
+                    Text("編集")
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundColor(Color.textSub)

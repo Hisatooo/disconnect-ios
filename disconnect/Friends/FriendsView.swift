@@ -84,7 +84,7 @@ struct FriendsView: View {
                         VStack(spacing: 12) {
                             // Active Users (Tuning Out)
                             if !viewModel.activeUsers.isEmpty {
-                                Text("Tuning Out")
+                                Text("Tuneout中．．．")
                                     .font(.title3.weight(.bold))
                                     .foregroundColor(.white)
                                     .padding(.horizontal)
@@ -103,7 +103,7 @@ struct FriendsView: View {
                             
                             // Inactive Users (Offline)
                             if !viewModel.inactiveUsers.isEmpty {
-                                Text("Offline")
+                                Text("オフライン")
                                     .font(.title3.weight(.bold))
                                     .foregroundColor(.white)
                                     .padding(.horizontal)
@@ -122,7 +122,7 @@ struct FriendsView: View {
                             }
                             
                             if viewModel.activeUsers.isEmpty && viewModel.inactiveUsers.isEmpty {
-                                Text("No friends are currently (DIS)CONNECTing.")
+                                Text("フレンドの誰もTuneout中ではありません")
                                     .foregroundColor(.subtleGray)
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding(.top, 20)
@@ -249,11 +249,11 @@ struct FriendRowView: View {
                     .foregroundColor(.white)
                 
                 if isOnline {
-                    Text("Tuning Out")
+                    Text("Tuning中")
                         .font(.subheadline)
                         .foregroundColor(.statusGreen)
                 } else {
-                    Text("Offline")
+                    Text("オフライン")
                         .font(.subheadline)
                         .foregroundColor(.subtleGray)
                 }

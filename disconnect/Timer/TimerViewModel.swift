@@ -7,7 +7,7 @@ import Combine
 // MARK: - Models
 struct ScheduledSession: Equatable {
     let duration: Int
-    let startTimeString: String // 表示用 (例: "21:00")
+    let startTimeString: String // 表示用 (例: "19:00")
     let title: String
     let startDate: Date         // ロック登録用
     let endDate: Date           // ロック登録用
@@ -28,6 +28,9 @@ class TimerViewModel: ObservableObject {
     
     // 一斉デトックスのスケジュール情報
     @Published var scheduledSession: ScheduledSession?
+    
+    // ユーザーがスケジュールに参加中かどうか
+    @Published var isUserScheduled = false
 
     // --- トースト表示用のプロパティ ---
     @Published var showToast = false
@@ -49,12 +52,19 @@ class TimerViewModel: ObservableObject {
 
     // MARK: - Firestore: Global Schedule
     
-    // ▼▼▼ ここを修正しました ▼▼▼
     func listenForGlobalSchedule() {
         print("DEBUG: [GlobalSchedule] Start listening...")
         
-        // 変更点1: ドキュメントパスを 'schedule_jp' に変更
-        globalScheduleListener = db.collection("config").document("schedule_jp")
+        // デバッグ時と本番時で参照するドキュメントIDを切り替える
+        let scheduleDocumentID: String
+        #if DEBUG
+            scheduleDocumentID = "test" // config/test を参照
+            print("⚠️ DEBUG MODE: テスト用スケジュール (config/test) を参照します")
+        #else
+            scheduleDocumentID = "schedule_jp"    // 本番用
+        #endif
+        
+        globalScheduleListener = db.collection("config").document(scheduleDocumentID)
             .addSnapshotListener { [weak self] snapshot, error in
                 Task { @MainActor [weak self] in
                     guard let self = self else { return }
@@ -70,12 +80,8 @@ class TimerViewModel: ObservableObject {
                         return
                     }
                     
-                    // 取得した生データを出力
-                    print("DEBUG: [GlobalSchedule] Raw Data: \(data)")
-                    
-                    // 変更点2: フィールド名を Cloud Functions に合わせる
-                    // title はDBにないので固定文字を設定
-                    let title = "一斉デトックス"
+                    // タイトル (DBにない場合は固定)
+                    let title = data["title"] as? String ?? "一斉デトックス"
                     
                     guard let startTimestamp = data["lockStartTime"] as? Timestamp,
                           let endTimestamp = data["lockEndTime"] as? Timestamp else {
@@ -88,45 +94,36 @@ class TimerViewModel: ObservableObject {
                     let endDate = endTimestamp.dateValue()
                     let now = Date()
                     
-                    print("DEBUG: [GlobalSchedule] Now: \(now)")
-                    print("DEBUG: [GlobalSchedule] Start: \(startDate)")
-                    print("DEBUG: [GlobalSchedule] End: \(endDate)")
-                    
-                    // 1. 終了時刻チェック
+                    // ▼▼▼ 修正: 終了時刻を過ぎてもデータは残す (View側でDisabled表示にするため) ▼▼▼
+                    /*
+                    // 1. 終了時刻チェック (以前はここでnilにして消していた)
                     if endDate < now {
-                        print("DEBUG: [GlobalSchedule] Condition Failed: Session has ended. (endDate < now)")
                         self.scheduledSession = nil
                         return
                     }
+                    */
+                    // ▲▲▲ 修正完了: ここをコメントアウトしました ▲▲▲
                     
                     // 2. 通知開始時刻 (notificationTime) のチェック
-                    // 変更点3: フィールド名を 'notificationTime' に変更
                     if let notificationTimestamp = data["notificationTime"] as? Timestamp {
                         let notificationDate = notificationTimestamp.dateValue()
-                        print("DEBUG: [GlobalSchedule] Notification Time: \(notificationDate)")
-                        
                         if now < notificationDate {
-                            print("DEBUG: [GlobalSchedule] Condition Failed: Too early to show notification. (now < notificationDate)")
                             self.scheduledSession = nil
                             return
-                        } else {
-                            print("DEBUG: [GlobalSchedule] Notification Time Passed. Showing session.")
                         }
-                    } else {
-                        // notificationTimeがない場合は、開始時刻を基準にするなどのフォールバック
-                        print("DEBUG: [GlobalSchedule] 'notificationTime' field not found. Showing session by default.")
                     }
                     
                     // 所要時間 (分)
                     let duration = Int(endDate.timeIntervalSince(startDate) / 60)
                     
-                    // 表示用開始時刻文字列
+                    // 強制的に24時間表記にする設定
                     let formatter = DateFormatter()
-                    formatter.dateFormat = "HH:mm"
-                    formatter.locale = Locale(identifier: "ja_JP")
-                    let startTimeString = formatter.string(from: startDate)
+                    // 端末設定(12時間制など)を無視してフォーマット文字列を強制適用する設定
+                    formatter.locale = Locale(identifier: "en_US_POSIX")
+                    formatter.timeZone = TimeZone.current // 端末のタイムゾーンを使用
+                    formatter.dateFormat = "HH:mm"        // 24時間表記 (07:00 ではなく 19:00)
                     
-                    print("DEBUG: [GlobalSchedule] Session updated successfully: \(title) at \(startTimeString)")
+                    let startTimeString = formatter.string(from: startDate)
                     
                     // UI更新
                     withAnimation {
@@ -141,16 +138,10 @@ class TimerViewModel: ObservableObject {
                 }
             }
     }
-    // ▲▲▲ 修正ここまで ▲▲▲
     
-    func cancelScheduledSession() {
-        print("DEBUG: [GlobalSchedule] User cancelled scheduled session manually.")
-        withAnimation {
-            self.scheduledSession = nil
-        }
-    }
+    // MARK: - Join & Cancel Logic
     
-    // 追加: スケジュールセッションに参加してタイマーを開始するメソッド
+    // 参加処理
     func joinScheduledSession(session: ScheduledSession) {
         guard let uid = Auth.auth().currentUser?.uid else {
             showToast(message: "ログインしていません", isSuccess: false)
@@ -174,22 +165,59 @@ class TimerViewModel: ObservableObject {
                     self.showToast(message: "参加設定に失敗: \(error.localizedDescription)", isSuccess: false)
                 } else {
                     print("DEBUG: [JoinSession] Successfully saved to Firestore.")
-                    self.showToast(message: "一斉デトックスに参加しました！", isSuccess: true)
                     
-                    // ローカルの状態を更新して即座に画面遷移させる
+                    // ローカルの状態を更新
                     self.totalDuration = session.endDate.timeIntervalSince(session.startDate)
                     self.startTime = session.startDate
+                    self.isUserScheduled = true // 参加フラグON
                     
-                    // カウントダウンを開始
+                    // カウントダウン（待機チェック含む）を開始
                     self.startCountdown(to: session.endDate)
                     
-                    // ★ 画面遷移フラグをオン (これでTuneOutViewがタイマー画面に切り替わります)
-                    withAnimation {
-                        self.isTimerActive = true
+                    let now = Date()
+                    if now >= session.startDate {
+                        // 既に開始時刻を過ぎている場合 -> 即時ロック画面へ
+                        withAnimation {
+                            self.isTimerActive = true
+                        }
+                        self.showToast(message: "一斉デトックスに参加しました！", isSuccess: true)
+                    } else {
+                        // まだ開始前の場合 -> 待機
+                        print("DEBUG: [JoinSession] Scheduled. Waiting for start time: \(session.startDate)")
+                        self.showToast(message: "予約しました。開始時刻まで待機します。", isSuccess: true)
                     }
+                }
+            }
+        }
+    }
+    
+    // キャンセル処理
+    func cancelScheduledSession() {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        
+        print("DEBUG: [GlobalSchedule] User cancelling scheduled session.")
+        
+        // Firestoreのフィールドを削除
+        db.collection("users").document(uid).updateData([
+            "TuneTime": FieldValue.delete(),
+            "startTime": FieldValue.delete()
+        ]) { [weak self] error in
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                if let error = error {
+                    self.showToast(message: "キャンセル失敗: \(error.localizedDescription)", isSuccess: false)
+                } else {
+                    withAnimation {
+                        self.isUserScheduled = false // 参加フラグOFF
+                        self.isTimerActive = false
+                        self.startTime = nil
+                        
+                        // キャンセル後もカードは表示し続けるため、scheduledSessionはnilにしない
+                    }
+                    self.showToast(message: "参加を取り消しました", isSuccess: true)
                     
-                    // 参加済みなのでスケジュール通知カードは非表示にする
-                    self.scheduledSession = nil
+                    // カウントダウンも停止
+                    self.stopCountdown()
                 }
             }
         }
@@ -208,26 +236,35 @@ class TimerViewModel: ObservableObject {
                         return
                     }
 
-                    if let endTimeStamp = document.data()?["TuneTime"] as? Timestamp {
+                    if let endTimeStamp = document.data()?["TuneTime"] as? Timestamp,
+                       let startTimeStamp = document.data()?["startTime"] as? Timestamp {
+                        
                         let endTime = endTimeStamp.dateValue()
-                        if let startTimeStamp = document.data()?["startTime"] as? Timestamp {
-                            let startTime = startTimeStamp.dateValue()
-                            self.startTime = startTime
-                            
-                            if Date() > endTime {
-                                self.stopCountdown()
-                            } else {
-                                self.totalDuration = endTime.timeIntervalSince(startTime)
-                                self.startCountdown(to: endTime)
-                            }
+                        let startTime = startTimeStamp.dateValue()
+                        self.startTime = startTime
+                        let now = Date()
+                        
+                        // 未来の予約がある場合、参加中フラグを立てる
+                        if now < startTime {
+                            self.isUserScheduled = true
+                        }
+                        
+                        if now > endTime {
+                            self.stopCountdown()
+                        } else {
+                            self.totalDuration = endTime.timeIntervalSince(startTime)
+                            self.startCountdown(to: endTime)
                         }
                     } else {
+                        // データがない場合は未参加
+                        self.isUserScheduled = false
                         self.stopCountdown()
                     }
                 }
             }
     }
 
+    // 手動タイマーセット
     func setTimer(durationInMinutes: Int) {
         print("setTimer started")
         guard let uid = Auth.auth().currentUser?.uid else {
@@ -246,6 +283,7 @@ class TimerViewModel: ObservableObject {
         print("setTimer online")
 
         self.startCountdown(to: endDate)
+        // 手動タイマーは即時開始なので true
         self.isTimerActive = true
 
         let data: [String: Any] = [
@@ -265,6 +303,7 @@ class TimerViewModel: ObservableObject {
         }
     }
 
+    // 手動タイマー / セッションの早期終了
     func endTimerEarly() {
         guard let uid = Auth.auth().currentUser?.uid else {
             showToast(message: "ログインしていません", isSuccess: false)
@@ -298,11 +337,27 @@ class TimerViewModel: ObservableObject {
             self.remainingTimeInterval = 0
             self.totalDuration = 0
             self.startTime = nil
+            self.isUserScheduled = false
         }
     }
 
     private func updateRemainingTime(endTime: Date) {
         let now = Date()
+        
+        // 開始待ちチェック
+        if let startTime = self.startTime, now < startTime {
+            self.isUserScheduled = true
+            return
+        }
+        
+        // 開始時刻を過ぎたが、まだUIがタイマーモードになっていない場合
+        if !self.isTimerActive {
+            print("DEBUG: [Timer] Start time reached! Activating timer UI.")
+            withAnimation {
+                self.isTimerActive = true
+            }
+        }
+
         let remainingSeconds = max(0, endTime.timeIntervalSince(now))
 
         if remainingSeconds > 0 {
@@ -330,69 +385,69 @@ class TimerViewModel: ObservableObject {
     }
     
     private func updateUserStats(uid: String, startTime: Date, endTime: Date, elapsedTime: TimeInterval) {
-            // ログ用データ
-            let timerLogData: [String: Any] = [
-                "userId": uid,
-                "start": Timestamp(date: startTime),
-                "end": Timestamp(date: endTime),
-                "duration_sec": elapsedTime
-            ]
-            db.collection("timers").addDocument(data: timerLogData)
+        // ログ用データ
+        let timerLogData: [String: Any] = [
+            "userId": uid,
+            "start": Timestamp(date: startTime),
+            "end": Timestamp(date: endTime),
+            "duration_sec": elapsedTime
+        ]
+        db.collection("timers").addDocument(data: timerLogData)
 
-            let userRef = db.collection("users").document(uid)
-            db.runTransaction { (transaction, errorPointer) -> Any? in
-                let userDocument: DocumentSnapshot
-                do {
-                    try userDocument = transaction.getDocument(userRef)
-                } catch let fetchError as NSError {
-                    errorPointer?.pointee = fetchError
-                    return nil
-                }
-
-                let sumAll = userDocument.data()?["sum_all"] as? Int ?? 0
-                var sumWeek = userDocument.data()?["sum_week"] as? Int ?? 0
-                let longest = userDocument.data()?["longest"] as? Int ?? 0
-                let lastUpdated = (userDocument.data()?["lastUpdated"] as? Timestamp)?.dateValue()
-
-                let elapsedMinutes = Int(elapsedTime / 60)
-                
-                let calendar = Calendar.current
-                let today = Date()
-                
-                // 週替わりの判定
-                if let lastUpdateDate = lastUpdated, !calendar.isDate(lastUpdateDate, equalTo: today, toGranularity: .weekOfYear) {
-                    sumWeek = 0
-                }
-                
-                let newSumAll = sumAll + elapsedMinutes
-                let newSumWeek = sumWeek + elapsedMinutes
-                let newLongest = max(longest, elapsedMinutes)
-                
-                let hours = elapsedMinutes / 60
-                let minutes = elapsedMinutes % 60
-                let lastTuneTimeString = String(format: "%02d%02d", hours, minutes)
-
-                transaction.updateData([
-                    "sum_all": newSumAll,
-                    "sum_week": newSumWeek,
-                    "longest": newLongest,
-                    "last_tunetime": lastTuneTimeString,
-                    "lastUpdated": Timestamp(date: today)
-                ], forDocument: userRef)
-
+        let userRef = db.collection("users").document(uid)
+        db.runTransaction { (transaction, errorPointer) -> Any? in
+            let userDocument: DocumentSnapshot
+            do {
+                try userDocument = transaction.getDocument(userRef)
+            } catch let fetchError as NSError {
+                errorPointer?.pointee = fetchError
                 return nil
-            } completion: { [weak self] (object, error) in
-                Task { @MainActor [weak self] in
-                    guard let self = self else { return }
-                    if let error = error {
-                        print("Transaction failed: \(error)")
-                        self.showToast(message: "統計の更新に失敗", isSuccess: false)
-                    } else {
-                        print("Transaction successfully committed! Added \(Int(elapsedTime / 60)) minutes.")
-                    }
+            }
+
+            let sumAll = userDocument.data()?["sum_all"] as? Int ?? 0
+            var sumWeek = userDocument.data()?["sum_week"] as? Int ?? 0
+            let longest = userDocument.data()?["longest"] as? Int ?? 0
+            let lastUpdated = (userDocument.data()?["lastUpdated"] as? Timestamp)?.dateValue()
+
+            let elapsedMinutes = Int(elapsedTime / 60)
+            
+            let calendar = Calendar.current
+            let today = Date()
+            
+            // 週替わりの判定
+            if let lastUpdateDate = lastUpdated, !calendar.isDate(lastUpdateDate, equalTo: today, toGranularity: .weekOfYear) {
+                sumWeek = 0
+            }
+            
+            let newSumAll = sumAll + elapsedMinutes
+            let newSumWeek = sumWeek + elapsedMinutes
+            let newLongest = max(longest, elapsedMinutes)
+            
+            let hours = elapsedMinutes / 60
+            let minutes = elapsedMinutes % 60
+            let lastTuneTimeString = String(format: "%02d%02d", hours, minutes)
+
+            transaction.updateData([
+                "sum_all": newSumAll,
+                "sum_week": newSumWeek,
+                "longest": newLongest,
+                "last_tunetime": lastTuneTimeString,
+                "lastUpdated": Timestamp(date: today)
+            ], forDocument: userRef)
+
+            return nil
+        } completion: { [weak self] (object, error) in
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                if let error = error {
+                    print("Transaction failed: \(error)")
+                    self.showToast(message: "統計の更新に失敗", isSuccess: false)
+                } else {
+                    print("Transaction successfully committed! Added \(Int(elapsedTime / 60)) minutes.")
                 }
             }
         }
+    }
     
     private func clearTimerFields(uid: String, message: String) {
         db.collection("users").document(uid).updateData([
@@ -409,7 +464,7 @@ class TimerViewModel: ObservableObject {
             }
         }
     }
-
+    
     private func showToast(message: String, isSuccess: Bool) {
         self.toastMessage = message
         self.isSuccess = isSuccess

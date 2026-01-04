@@ -8,7 +8,7 @@ import Combine
 class ScreenTimeManager: ObservableObject {
     
     // App Groupの設定 (Extensionと合わせる必要があります)
-    private let userDefaultsSuiteName = "group.-dis-connect"
+    private let userDefaultsSuiteName = "group.disconnect.Tuneout"
     
     @Published var selection = FamilyActivitySelection()
     
@@ -71,39 +71,42 @@ class ScreenTimeManager: ObservableObject {
         try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
     }
     
-    // MARK: - スケジュールロック
-    
-    func scheduleRestriction(startTime: Date, endTime: Date) {
+    // ScreenTimeManager.swift
+
+        // MARK: - スケジュールロック
         
-        guard endTime > Date() else {
-            print("スケジュール終了時刻が過去です。登録をスキップします。")
-            return
-        }
-        
-        let calendar = Calendar.current
-        let startComponents = calendar.dateComponents([.hour, .minute, .second], from: startTime)
-        let endComponents = calendar.dateComponents([.hour, .minute, .second], from: endTime)
-        
-        let schedule = DeviceActivitySchedule(
-            intervalStart: startComponents,
-            intervalEnd: endComponents,
-            repeats: false // 1回きり
-        )
-        
-        do {
-            try center.startMonitoring(.scheduled, during: schedule)
+        func scheduleRestriction(startTime: Date, endTime: Date) {
+            guard endTime > Date() else { return }
             
-            // ★追加: 本番スケジュール登録時も「待機中」にしておくと親切です
+            // 1. App GroupのUserDefaultsに時間を保存
             if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
-                userDefaults.set("waiting", forKey: statusKey)
+                userDefaults.set(startTime, forKey: "scheduledStartTime")
+                userDefaults.set(endTime, forKey: "scheduledEndTime")
+                print("DEBUG: Shared start time saved: \(startTime)")
             }
             
-            print("ScreenTimeのスケジュール登録に成功しました。")
-            print("開始: \(startTime), 終了: \(endTime)")
-        } catch {
-            print("ScreenTimeのスケジュール登録に失敗しました: \(error)")
+            // 2. 念の為、現在のシールドは解除しておく（重要）
+            store.shield.applications = nil
+            
+            // 3. DeviceActivityScheduleの設定（従来通り）
+            let calendar = Calendar.current
+            let startComponents = calendar.dateComponents([.hour, .minute, .second], from: startTime)
+            let endComponents = calendar.dateComponents([.hour, .minute, .second], from: endTime)
+            
+            let schedule = DeviceActivitySchedule(
+                intervalStart: startComponents,
+                intervalEnd: endComponents,
+                repeats: false
+            )
+            
+            do {
+                center.stopMonitoring([.scheduled])
+                try center.startMonitoring(.scheduled, during: schedule)
+                print("DEBUG: Monitoring started")
+            } catch {
+                print("DEBUG: Monitoring failed: \(error)")
+            }
         }
-    }
 
     // MARK: - 手動ロック
     

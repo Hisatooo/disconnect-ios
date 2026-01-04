@@ -1,24 +1,39 @@
+
 import SwiftUI
 
 struct IsLoginView: View {
-    // AuthViewModelのインスタンスを生成し、アプリのライフサイクル boyunca 保持
     @StateObject private var authViewModel = AuthViewModel()
-    
+
     var body: some View {
-        // viewModelのuserプロパティがnilかどうかで表示を切り替える
-        if authViewModel.user != nil {
-            // ログインしている場合：タブバーのあるメイン画面を表示
-            // .environmentObjectを使って、下の階層のViewでもauthViewModelを使えるようにする
-            ContentView()
-                .environmentObject(authViewModel)
-        } else {
-            // ログインしていない場合：LoginViewを表示
-            LoginView()
-                .environmentObject(authViewModel)
+        Group {
+            if let user = authViewModel.user {
+
+                // 1) メール未確認
+                if user.isEmailVerified == false {
+                    EmailVerificationView()
+                        .environmentObject(authViewModel)
+
+                } else {
+                    // 2) メール確認済み → プロフィール有無で分岐
+                    if authViewModel.userProfileExists == false {
+                        CreateProfileView()
+                            .environmentObject(authViewModel)
+                    } else if authViewModel.userProfileExists == true {
+                        ContentView()
+                            .environmentObject(authViewModel)
+                    } else {
+                        // userProfileExists がまだ判定中（nil）
+                        ProgressView()
+                            .tint(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color.black.ignoresSafeArea())
+                    }
+                }
+
+            } else {
+                LoginView()
+                    .environmentObject(authViewModel)
+            }
         }
     }
-}
-
-#Preview {
-    ContentView()
 }

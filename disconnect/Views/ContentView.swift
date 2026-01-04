@@ -12,7 +12,7 @@ struct ContentView: View {
     @StateObject private var screenTimeManager = ScreenTimeManager()
     
     // UIの状態管理
-    // 【修正箇所】App.swiftから渡されるため、@StateObjectではなく@EnvironmentObjectに変更
+    // App.swiftから渡されるため、@StateObjectではなく@EnvironmentObjectに変更
     @EnvironmentObject var uiState: UIStateModel
     
     @State private var selectedTab: Tab = .tuneout
