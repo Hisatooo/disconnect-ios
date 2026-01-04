@@ -17,7 +17,7 @@ struct TuneOutApp: App {
         WindowGroup {
             NavigationStack(path: $navManager.path) {
                 
-                ContentView()
+                IsLoginView()
                     .navigationDestination(for: AppDestination.self) { destination in
                         switch destination {
                         case .chat(let chatId):
