@@ -1,32 +1,28 @@
 import SwiftUI
 
 struct ScheduledSessionCard: View {
-    // 外部から受け取るデータ
-    let session: ScheduledSession // ※ScheduledSessionモデルが定義されている前提です
-    let isReserved: Bool
+    let session: ScheduledSession
+    // 呼び出し元のエラーを解消するために、デフォルト値を設定するか、必須にするか合わせます。
+    // 今回はTuneOutView側で指定しているので、そのまま受け取る形にします。
+    var isReserved: Bool = true
+    
     let onJoin: () -> Void
     let onCancel: () -> Void
     
+    // コンパイル負荷を下げるため、計算済みの色を定義
+    private let accentColor = Color.indigo.opacity(0.8)
+    private let closeButtonBg = Color.black.opacity(0.2)
+    private let cardBg = Color.indigo.opacity(0.15)
+    private let cardBorder = Color.indigo.opacity(0.5)
+    
     var body: some View {
         VStack(spacing: 12) {
-            HStack(alignment: .top) {
+            HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    // 予約済みの場合のステータス表示
-                    if isReserved {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text("SCHEDULED")
-                        }
-                        .font(.caption)
-                        .fontWeight(.bold)
-                        .foregroundColor(.green)
-                        .padding(.bottom, 2)
-                    }
-                    
                     Text("RESERVED: \(session.startTimeString)")
                         .font(.caption)
                         .fontWeight(.bold)
-                        .foregroundColor(Color.indigo.opacity(0.8))
+                        .foregroundColor(accentColor) // 変数を使用
                         .tracking(1)
                     
                     Text(session.title)
@@ -36,66 +32,39 @@ struct ScheduledSessionCard: View {
                     
                     Text("Duration: \(session.duration) min")
                         .font(.subheadline)
-                        .foregroundColor(Color.textSub)
+                        .foregroundColor(Color.textSub) // Extensions.swiftがあればエラー消えます
                 }
                 
                 Spacer()
                 
-                // 右上の閉じるボタン（未予約時のみ表示）
-                if !isReserved {
-                    Button(action: onCancel) {
-                        Image(systemName: "xmark")
-                            .foregroundColor(Color.indigo.opacity(0.6))
-                            .font(.system(size: 14, weight: .bold))
-                            .padding(8)
-                            .background(Color.black.opacity(0.2))
-                            .clipShape(Circle())
-                    }
+                Button(action: onCancel) {
+                    Image(systemName: "xmark")
+                        .foregroundColor(Color.indigo.opacity(0.6))
+                        .font(.system(size: 14, weight: .bold))
+                        .padding(8)
+                        .background(closeButtonBg)
+                        .clipShape(Circle())
                 }
             }
             
-            // 予約状態によってボタンを切り替え
-            if isReserved {
-                // キャンセルボタン
-                Button(action: onCancel) {
-                    HStack {
-                        Image(systemName: "xmark.circle")
-                        Text("Cancel Scheduled Lock")
-                            .fontWeight(.semibold)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color.red.opacity(0.8))
-                    .foregroundColor(.white)
-                    .cornerRadius(12)
+            Button(action: onJoin) {
+                HStack {
+                    Image(systemName: "calendar.badge.clock")
+                    Text("Join Session & Schedule Lock")
+                        .fontWeight(.semibold)
                 }
-            } else {
-                // 参加ボタン
-                Button(action: onJoin) {
-                    HStack {
-                        Image(systemName: "calendar.badge.clock")
-                        Text("Join Session & Schedule Lock")
-                            .fontWeight(.semibold)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color.indigo)
-                    .foregroundColor(.white)
-                    .cornerRadius(12)
-                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Color.indigo)
+                .foregroundColor(.white)
+                .cornerRadius(12)
             }
         }
         .padding(16)
-        .background(
-            // 予約済みなら背景色を微調整
-            isReserved ? Color.green.opacity(0.1) : Color.indigo.opacity(0.15)
-        )
+        .background(cardBg)
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(
-                    isReserved ? Color.green.opacity(0.5) : Color.indigo.opacity(0.5),
-                    lineWidth: 1
-                )
+                .stroke(cardBorder, lineWidth: 1)
         )
         .cornerRadius(16)
     }

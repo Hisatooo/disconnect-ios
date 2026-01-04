@@ -3,55 +3,91 @@ import SwiftUI
 struct EmailVerificationView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     
+    // UI更新用のローディング状態
+    @State private var isChecking = false
+    
     var body: some View {
         ZStack {
             Color.black.edgesIgnoringSafeArea(.all)
             
             VStack(spacing: 30) {
-                Image(systemName: "envelope.circle.fill")
-                    .font(.system(size: 100))
+                Spacer()
+                
+                Image(systemName: "envelope.badge.fill")
+                    .font(.system(size: 80))
                     .foregroundColor(.blue)
                 
                 Text("メールアドレスの確認")
                     .font(.largeTitle).bold()
                     .foregroundColor(.white)
                 
-                Text("\(authViewModel.user?.email ?? "") 宛に確認メールを送信しました。\nメール内のリンクをタップしてから、下のボタンを押してください。")
+                Text("以下のメールアドレスに確認メールを送信しました。\n\nメール内のリンクをタップしてから、\n下の「確認完了」ボタンを押してください。")
                     .multilineTextAlignment(.center)
                     .foregroundColor(.gray)
                     .padding(.horizontal)
                 
-                // 確認完了ボタン
+                Text(authViewModel.user?.email ?? "")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .padding(.bottom, 20)
+                
+                // --- 確認完了ボタン ---
                 Button(action: {
+                    isChecking = true
                     authViewModel.checkEmailVerification()
+                    
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        isChecking = false
+                    }
                 }) {
-                    Text("確認完了しました")
-                        .bold()
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
+                    if isChecking {
+                        ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    } else {
+                        Text("確認完了しました")
+                            .bold()
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.blue)
+                            .foregroundColor(.white)
+                            .cornerRadius(10)
+                    }
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 40)
+                .disabled(isChecking)
                 
-                // メール再送信ボタン
-                Button("確認メールを再送信") {
+                // --- 再送信ボタン ---
+                Button(action: {
                     authViewModel.sendVerificationEmail()
+                }) {
+                    Text("確認メールが届かない場合は再送信")
+                        .font(.footnote)
+                        .foregroundColor(.blue)
+                        .underline()
                 }
-                .foregroundColor(.blue)
-                .font(.footnote)
+                .padding(.top, 10)
                 
-                Spacer().frame(height: 20)
+                // エラーメッセージ表示
+                if let errorMessage = authViewModel.errorMessage {
+                    Text(errorMessage)
+                        .foregroundColor(.red)
+                        .font(.caption)
+                        .padding(.top, 10)
+                }
                 
-                // 間違ったメアドで登録した場合のログアウト用
-                Button("ログアウト / 別のアカウントで登録") {
+                Spacer()
+                
+                // --- やり直し用 ---
+                Button(action: {
                     authViewModel.signOut()
+                }) {
+                    HStack {
+                        Image(systemName: "arrow.left.circle")
+                        Text("ログイン画面に戻る")
+                    }
+                    .foregroundColor(.red)
                 }
-                .foregroundColor(.red)
-                .font(.footnote)
+                .padding(.bottom, 40)
             }
-            .padding()
         }
     }
 }
