@@ -1,10 +1,12 @@
 import Foundation
+import SwiftUI
 import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
 import Combine
 import GoogleSignIn
-import UIKit // ◀️ ViewControllerを扱うためにUIKitをインポート
+import AuthenticationServices
+import CryptoKit
 
 class AuthViewModel: ObservableObject {
     
@@ -12,13 +14,24 @@ class AuthViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var userProfileExists: Bool? = nil
     
+    // 再ログインアラートを表示するためのフラグ
+    @Published var showReLoginAlert = false
+    
+    // Appleログイン用のNonce一時保存
+    var currentNonce: String?
+    
     private var authStateHandle: AuthStateDidChangeListenerHandle?
     
     init() {
+        // ユーザーの認証状態を監視
         authStateHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             self?.user = user
-            if user != nil {
+            if let user = user {
+                // ログイン状態ならプロフィールチェック
                 self?.checkIfUserProfileExists()
+                
+                // メール確認状態を最新にするためリロード
+                user.reload()
             } else {
                 self?.userProfileExists = nil
             }
@@ -31,92 +44,194 @@ class AuthViewModel: ObservableObject {
         }
     }
     
+    // MARK: - Email Verification (★この機能が足りていませんでした)
+    
+    /// 確認メールを送信する
+    func sendVerificationEmail() {
+        guard let user = user else { return }
+        
+        user.sendEmailVerification { [weak self] error in
+            if let error = error {
+                self?.errorMessage = "確認メールの送信に失敗しました: \(error.localizedDescription)"
+            } else {
+                print("確認メールを送信しました。")
+            }
+        }
+    }
+
+    /// メール確認が終わったかチェックする（リロード）
+    func checkEmailVerification() {
+        guard let user = user else { return }
+        
+        // サーバーから最新情報を取得
+        user.reload { [weak self] error in
+            if let error = error {
+                self?.errorMessage = "更新失敗: \(error.localizedDescription)"
+                return
+            }
+            
+            // userプロパティを更新してViewに通知させる
+            self?.user = Auth.auth().currentUser
+            
+            // 確認済みならプロフィールチェックへ進む
+            if self?.user?.isEmailVerified == true {
+                self?.checkIfUserProfileExists()
+            } else {
+                self?.errorMessage = "まだメール確認が完了していないようです。"
+            }
+        }
+    }
+    
+    // MARK: - Sign Out
     func signOut() {
-        GIDSignIn.sharedInstance.signOut()
+        GIDSignIn.sharedInstance.signOut() // Googleサインアウト
         do {
-            try Auth.auth().signOut()
+            try Auth.auth().signOut() // Firebaseサインアウト
             print("サインアウトに成功しました。")
+            
+            // 状態をリセット
+            self.errorMessage = nil
+            self.userProfileExists = nil
+            self.showReLoginAlert = false
+            
         } catch let signOutError as NSError {
             self.errorMessage = "サインアウトに失敗しました: \(signOutError.localizedDescription)"
         }
     }
     
+    // MARK: - Email Login
+    func signInWithEmail(email: String, password: String) {
+        errorMessage = nil
+        guard !email.isEmpty, !password.isEmpty else {
+            self.errorMessage = "メールアドレスとパスワードを入力してください。"
+            return
+        }
+        
+        Auth.auth().signIn(withEmail: email, password: password) { [weak self] authResult, error in
+            if let error = error {
+                self?.errorMessage = self?.mapAuthErrorMessage(error)
+                return
+            }
+            print("Emailログイン成功: \(authResult?.user.uid ?? "")")
+        }
+    }
+    
+    // MARK: - Email Sign Up
+    func signUpWithEmail(email: String, password: String) {
+        errorMessage = nil
+        guard !email.isEmpty, !password.isEmpty else {
+            self.errorMessage = "メールアドレスとパスワードを入力してください。"
+            return
+        }
+        
+        Auth.auth().createUser(withEmail: email, password: password) { [weak self] authResult, error in
+            if let error = error {
+                self?.errorMessage = self?.mapAuthErrorMessage(error)
+                return
+            }
+            print("Emailユーザー作成成功: \(authResult?.user.uid ?? "")")
+            
+            // アカウント作成成功直後に、確認メールを送信する
+            self?.sendVerificationEmail()
+        }
+    }
+    
+    // MARK: - Apple Sign In
+    func handleSignInWithAppleRequest(_ request: ASAuthorizationAppleIDRequest) {
+        let nonce = CryptoUtils.randomNonceString()
+        currentNonce = nonce
+        request.requestedScopes = [.fullName, .email]
+        request.nonce = CryptoUtils.sha256(nonce)
+    }
+    
+    func handleSignInWithAppleCompletion(_ result: Result<ASAuthorization, Error>) {
+        switch result {
+        case .success(let authorization):
+            if let appleIDCredential = authorization.credential as? ASAuthorizationAppleIDCredential {
+                
+                guard let nonce = currentNonce else {
+                    fatalError("Invalid state: A login callback was received, but no login request was sent.")
+                }
+                
+                guard let appleIDToken = appleIDCredential.identityToken,
+                      let idTokenString = String(data: appleIDToken, encoding: .utf8) else {
+                    print("Unable to fetch identity token")
+                    return
+                }
+                
+                let credential = OAuthProvider.appleCredential(
+                    withIDToken: idTokenString,
+                    rawNonce: nonce,
+                    fullName: nil
+                )
+                
+                Auth.auth().signIn(with: credential) { [weak self] (authResult, error) in
+                    if let error = error {
+                        self?.errorMessage = "Appleログイン連携失敗: \(error.localizedDescription)"
+                        return
+                    }
+                    print("Appleサインイン成功: \(authResult?.user.uid ?? "")")
+                    self?.user = authResult?.user
+                    self?.checkIfUserProfileExists()
+                }
+            }
+        case .failure(let error):
+            self.errorMessage = "Appleサインイン失敗: \(error.localizedDescription)"
+        }
+    }
+    
+    // MARK: - Google Sign In
     func signInWithGoogle() {
         errorMessage = nil
         
         guard let clientID = FirebaseApp.app()?.options.clientID else {
-            let message = "Firebase clientIDが見つかりませんでした。"
-            print(message)
-            self.errorMessage = message
+            self.errorMessage = "Firebase clientIDが見つかりませんでした。"
             return
         }
         
         let config = GIDConfiguration(clientID: clientID)
         GIDSignIn.sharedInstance.configuration = config
         
-        // 3. 一番手前に表示されているViewControllerを確実に見つける
         guard let presentingViewController = getTopViewController() else {
-            let message = "ViewControllerが見つかりませんでした。"
-            print(message)
-            self.errorMessage = message
+            self.errorMessage = "ViewControllerが見つかりませんでした。"
             return
         }
         
-        // 4. GoogleサインインのUIを表示
         GIDSignIn.sharedInstance.signIn(withPresenting: presentingViewController) { result, error in
             if let error = error {
-                let message = "Googleサインインに失敗しました: \(error.localizedDescription)"
-                print(message)
-                self.errorMessage = message
+                self.errorMessage = "Googleサインインに失敗しました: \(error.localizedDescription)"
                 return
             }
             
-            guard let user = result?.user else {
-                let message = "Googleユーザー情報の取得に失敗しました。"
-                print(message)
-                self.errorMessage = message
+            guard let user = result?.user,
+                  let idToken = user.idToken?.tokenString else {
+                self.errorMessage = "Googleユーザー情報の取得に失敗しました。"
                 return
             }
             
-            // 5. Firebaseの認証情報を作成
-            guard let idToken = user.idToken?.tokenString else {
-                let message = "IDトークンが取得できませんでした。"
-                print(message)
-                self.errorMessage = message
-                return
-            }
-
             let credential = GoogleAuthProvider.credential(withIDToken: idToken,
-                                                             accessToken: user.accessToken.tokenString)
+                                                           accessToken: user.accessToken.tokenString)
             
-            // 6. Firebaseにサインイン
             Auth.auth().signIn(with: credential) { authResult, error in
                 if let error = error {
-                    let message = "FirebaseへのGoogleサインインに失敗しました: \(error.localizedDescription)"
-                    print(message)
-                    self.errorMessage = message
+                    self.errorMessage = "FirebaseへのGoogleサインインに失敗しました: \(error.localizedDescription)"
                     return
                 }
-                
-                // 成功すればaddStateDidChangeListenerが検知してuserプロパティが更新され、
-                // プロフィールチェックが自動的に走ります。
                 print("FirebaseへのGoogleサインインに成功しました: \(authResult?.user.displayName ?? "")")
             }
         }
     }
     
-    // ViewControllerを探すためのヘルパー関数
+    // MARK: - Helpers & Firestore
     private func getTopViewController() -> UIViewController? {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let rootViewController = windowScene.windows.first?.rootViewController else {
             return nil
         }
-        
         var topController = rootViewController
         while let presentedViewController = topController.presentedViewController {
             topController = presentedViewController
         }
-        
         return topController
     }
     
@@ -127,10 +242,8 @@ class AuthViewModel: ObservableObject {
         
         userRef.getDocument { document, error in
             if let document = document, document.exists {
-                // ドキュメントが存在する場合
                 self.userProfileExists = true
             } else {
-                // ドキュメントが存在しない、またはエラーの場合
                 self.userProfileExists = false
             }
         }
@@ -141,7 +254,6 @@ class AuthViewModel: ObservableObject {
             errorMessage = "ユーザーが見つかりません。"
             return
         }
-        
         let db = Firestore.firestore()
         let userRef = db.collection("users").document(user.uid)
         
@@ -161,5 +273,85 @@ class AuthViewModel: ObservableObject {
             }
         }
     }
-}
+    
+    // MARK: - Account Deletion
+    func deleteAccount() {
+        guard let user = user else { return }
+        
+        // ログインから時間が経っているかチェック
+        if let lastSignInDate = user.metadata.lastSignInDate {
+            let timeInterval = Date().timeIntervalSince(lastSignInDate)
+            if timeInterval > 300 {
+                DispatchQueue.main.async {
+                    self.showReLoginAlert = true
+                }
+                return
+            }
+        }
 
+        let uid = user.uid
+        let db = Firestore.firestore()
+        let subcollectionNames = ["likedPosts", "tokens", "notifications"]
+        
+        Task {
+            do {
+                await MainActor.run { self.errorMessage = nil }
+                
+                // サブコレクション削除
+                for collectionName in subcollectionNames {
+                    let collectionRef = db.collection("users").document(uid).collection(collectionName)
+                    try await deleteCollection(collectionRef)
+                }
+                
+                // プロフィール削除
+                try await db.collection("users").document(uid).delete()
+                
+                // Auth削除
+                try await user.delete()
+                
+                await MainActor.run {
+                    self.user = nil
+                    self.userProfileExists = nil
+                }
+                
+            } catch {
+                await MainActor.run {
+                    let nsError = error as NSError
+                    if nsError.code == 17014 {
+                        self.showReLoginAlert = true
+                    } else {
+                        self.errorMessage = "アカウント削除失敗: \(error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+    
+    private func deleteCollection(_ collectionRef: CollectionReference) async throws {
+        let snapshot = try await collectionRef.getDocuments()
+        guard !snapshot.documents.isEmpty else { return }
+        let batch = collectionRef.firestore.batch()
+        for doc in snapshot.documents {
+            batch.deleteDocument(doc.reference)
+        }
+        try await batch.commit()
+    }
+    
+    // MARK: - Error Handling
+    private func mapAuthErrorMessage(_ error: Error) -> String {
+        let nsError = error as NSError
+        guard let errorCode = AuthErrorCode(rawValue: nsError.code) else {
+            return "予期せぬエラー: \(error.localizedDescription)"
+        }
+        
+        switch errorCode {
+        case .invalidEmail: return "メールアドレスの形式が正しくありません。"
+        case .emailAlreadyInUse: return "このメールアドレスは既に登録されています。"
+        case .weakPassword: return "パスワードが短すぎます。6文字以上で設定してください。"
+        case .wrongPassword: return "パスワードが間違っています。"
+        case .userNotFound: return "このメールアドレスのアカウントは見つかりません。"
+        case .networkError: return "通信エラーが発生しました。"
+        default: return "認証エラー: \(error.localizedDescription)"
+        }
+    }
+}
