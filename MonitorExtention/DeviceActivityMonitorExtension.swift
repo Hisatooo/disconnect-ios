@@ -3,83 +3,104 @@ import ManagedSettings
 import FamilyControls
 import Foundation
 
-// Info.plistの NSExtensionPrincipalClass で指定したクラス名と一致させてください
 class MyDeviceActivityMonitor: DeviceActivityMonitor {
     
     let store = ManagedSettingsStore()
     
     // App Groupの設定
-    let userDefaultsSuiteName = "group.-dis-connect"
-    let userDefaultsKey = "ScreenTimeSelection" // 制限するアプリのリスト用
-    let statusKey = "MonitorStatus"             // ★追加: 現在の動作状況をUIに伝える用
+    let userDefaultsSuiteName = "group.disconnect.Tuneout"
+    let userDefaultsKey = "ScreenTimeSelection"
+    let statusKey = "MonitorStatus"
+    
+    // 時間チェック用のキー (ScreenTimeManagerと合わせる)
+    let startTimeKey = "scheduledStartTime"
     
     // MARK: - 監視開始 (ロック開始)
-    // スケジュールで設定した「開始時刻」になると、システムがこれを呼びます。
     override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
         
-        print("Extension: intervalDidStart - ロック処理を開始します")
+        print("Extension: intervalDidStart called for \(activity.rawValue)")
         
-        // 1. App GroupのUserDefaultsにアクセス
         guard let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) else {
-            print("Extension: App Groupが見つかりません: \(userDefaultsSuiteName)")
+            print("Extension: App Groupが見つかりません")
             return
         }
         
-        // 2. ロック対象のアプリリストを読み込む
+        // ▼▼▼ 【重要修正】 時間の再チェックロジック ▼▼▼
+        
+        // アクティビティ名が "scheduled" の場合のみ時間をチェックする
+        // (手動開始 ".manual" の場合は即時ロックしたいのでチェックしない)
+        if activity.rawValue == "scheduled" {
+            if let savedStartTime = userDefaults.object(forKey: startTimeKey) as? Date {
+                let now = Date()
+                
+                // 現在時刻が、設定開始時刻よりも「1分以上」前ならフライングとみなす
+                // (数秒のズレは許容するため -60秒 しています)
+                if now < savedStartTime.addingTimeInterval(-60) {
+                    print("Extension: まだ開始時間ではありません。ロックをスキップします。")
+                    print("Now: \(now), Scheduled: \(savedStartTime)")
+                    
+                    // 念の為、待機中であることを保存
+                    userDefaults.set("waiting", forKey: statusKey)
+                    
+                    // シールドを確実に解除して終了
+                    store.shield.applications = nil
+                    return
+                }
+            }
+        }
+        // ▲▲▲ 修正ここまで ▲▲▲
+        
+        
+        // --- 以下、既存のロック処理 ---
+        
+        print("Extension: ロック処理を適用します")
+        
         guard let data = userDefaults.data(forKey: userDefaultsKey) else {
-            print("Extension: 保存された設定データが見つかりません")
+            print("Extension: 設定データなし")
             return
         }
         
         let decoder = JSONDecoder()
         guard let selection = try? decoder.decode(FamilyActivitySelection.self, from: data) else {
-            print("Extension: データのデコードに失敗しました")
+            print("Extension: デコード失敗")
             return
         }
         
-        // 3. シールド（ロック）を適用する
-        // アプリ
+        // アプリシールド適用
         store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
         
-        // カテゴリ
+        // カテゴリシールド適用
         if !selection.categoryTokens.isEmpty {
             store.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
         } else {
             store.shield.applicationCategories = nil
         }
         
-        // Webドメイン
+        // Webシールド適用
         store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
         
-        // ★ 4. ステータスを「locked」に更新（メインアプリのUI表示用）
+        // ステータス更新
         userDefaults.set("locked", forKey: statusKey)
         
-        print("Extension: シールド適用完了 (アプリ数: \(selection.applicationTokens.count))")
+        print("Extension: シールド適用完了")
     }
     
     // MARK: - 監視終了 (ロック解除)
-    // スケジュールで設定した「終了時刻」になると、システムがこれを呼びます。
     override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
         
         print("Extension: intervalDidEnd - ロックを解除します")
         
-        // 1. 全てのシールドを解除
         store.shield.applications = nil
         store.shield.applicationCategories = nil
         store.shield.webDomains = nil
         
-        // ★ 2. ステータスを「finished」に更新（メインアプリのUI表示用）
         if let userDefaults = UserDefaults(suiteName: userDefaultsSuiteName) {
             userDefaults.set("finished", forKey: statusKey)
+            
+            // 次回のために開始時間をクリアしても良い
+            userDefaults.removeObject(forKey: startTimeKey)
         }
-    }
-    
-    // MARK: - イベント到達時
-    // 今回のスケジュールロックでは使用しませんが、定義だけ残しておきます。
-    override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
-        super.eventDidReachThreshold(event, activity: activity)
-        print("Extension: eventDidReachThreshold called (今回は処理なし)")
     }
 }

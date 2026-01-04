@@ -22,45 +22,104 @@ class HomeViewModel: ObservableObject {
         }
     }
     
-    // MARK: - データ取得
+    // MARK: - データ取得 (全体制御)
     func fetchAllData() async {
         print("📡 DEBUG: fetchAllData started")
         isLoadingMore = true
         
-        do {
-            // ▼▼▼ 修正箇所 ▼▼▼
-            // コレクション名: "posts" (小文字)
-            // 並び替えフィールド: "Posts" (大文字)
-            print("📡 DEBUG: Querying 'posts' collection ordered by 'Posts'...")
-            
-            let recommendedSnapshot = try await db.collection("posts")
-                .order(by: "Posts", descending: true) // ← ここを Posts に修正
-                .limit(to: 20)
-                .getDocuments()
-            
-            print("✅ DEBUG: Query success. Documents found: \(recommendedSnapshot.documents.count)")
-            
-            if recommendedSnapshot.documents.isEmpty {
-                print("⚠️ DEBUG: No posts found. (Collection: posts, Field: Posts)")
+        // おすすめ（全体）とフォロー中を並列で取得
+        await withTaskGroup(of: Void.self) { group in
+            // 1. おすすめ（全体）の取得
+            group.addTask { @MainActor in
+                await self.fetchRecommendedPosts()
             }
             
-            // 注意: Postモデル側で 'Posts' フィールドをデコードできるように CodingKeys が設定されている必要があります
-            var posts = try recommendedSnapshot.documents.compactMap { try $0.data(as: Post.self) }
-            
-            // ユーザー情報の結合
-            posts = await fetchUsersForPosts(posts)
-            self.recommendedPosts = posts
-            self.followingPosts = posts // フォロー機能実装後はここをフィルタリング等の処理に変えます
-            
-        } catch {
-            print("🚨 DEBUG: Error fetching posts: \(error.localizedDescription)")
-            // デコードエラー（CodingKeys不足など）の場合は詳細を出す
-            print("🚨 DEBUG: Full Error: \(error)")
+            // 2. フォロー中の取得
+            group.addTask { @MainActor in
+                await self.fetchFollowingPosts()
+            }
         }
+        
         isLoadingMore = false
     }
     
-    // ユーザー情報を結合するヘルパー関数
+    // MARK: - おすすめ（全体）投稿の取得
+    private func fetchRecommendedPosts() async {
+        do {
+            print("📡 DEBUG: Fetching Recommended Posts...")
+            
+            let snapshot = try await db.collection("posts")
+                .order(by: "Posts", descending: true) // 日付順
+                .limit(to: 20)
+                .getDocuments()
+            
+            var posts = try snapshot.documents.compactMap { try $0.data(as: Post.self) }
+            
+            // ユーザー情報を結合
+            posts = await fetchUsersForPosts(posts)
+            self.recommendedPosts = posts
+            
+            print("✅ DEBUG: Recommended posts fetched: \(posts.count)")
+            
+        } catch {
+            print("🚨 DEBUG: Error fetching recommended posts: \(error.localizedDescription)")
+        }
+    }
+    
+    // MARK: - フォロー中投稿の取得 (修正箇所)
+    private func fetchFollowingPosts() async {
+        guard let currentUid = Auth.auth().currentUser?.uid else {
+            self.followingPosts = []
+            return
+        }
+        
+        do {
+            // 1. 自分のユーザー情報を取得して friends 配列を取り出す
+            let userDoc = try await db.collection("users").document(currentUid).getDocument()
+            guard let friends = userDoc.data()?["friends"] as? [String], !friends.isEmpty else {
+                print("ℹ️ DEBUG: Friends list is empty. No following posts.")
+                self.followingPosts = []
+                return
+            }
+            
+            print("📡 DEBUG: Fetching Following Posts for friends: \(friends)")
+            
+            var allFetchedPosts: [Post] = []
+            
+            // 2. Firestoreの 'in' クエリは最大10個までなので、10個ずつのチャンクに分けて取得する
+            let chunkedFriends = friends.chunked(into: 10)
+            
+            for chunk in chunkedFriends {
+                // friendsに含まれるuserIDの投稿を取得
+                let snapshot = try await db.collection("posts")
+                    .whereField("userID", in: chunk)
+                    .order(by: "Posts", descending: true)
+                    .limit(to: 20) // 1チャンクあたりの取得制限
+                    .getDocuments()
+                
+                let posts = try snapshot.documents.compactMap { try $0.data(as: Post.self) }
+                allFetchedPosts.append(contentsOf: posts)
+            }
+            
+            // 3. 全チャンクの結果をマージし、日付順に再ソートして上位20件に絞る
+            // (チャンクごとに取得しているため、結合後の並び順を保証するため)
+            allFetchedPosts.sort { $0.postDate.dateValue() > $1.postDate.dateValue() }
+            if allFetchedPosts.count > 20 {
+                allFetchedPosts = Array(allFetchedPosts.prefix(20))
+            }
+            
+            // 4. ユーザー情報を結合
+            allFetchedPosts = await fetchUsersForPosts(allFetchedPosts)
+            self.followingPosts = allFetchedPosts
+            
+            print("✅ DEBUG: Following posts fetched: \(allFetchedPosts.count)")
+            
+        } catch {
+            print("🚨 DEBUG: Error fetching following posts: \(error.localizedDescription)")
+        }
+    }
+    
+    // MARK: - ヘルパー: ユーザー情報の結合
     private func fetchUsersForPosts(_ posts: [Post]) async -> [Post] {
         var updatedPosts = posts
         let userIDs = Array(Set(posts.map { $0.userID }))
@@ -69,11 +128,13 @@ class HomeViewModel: ObservableObject {
         
         do {
             var fetchedUsers: [UserProfile] = []
-            let chunkSize = 10
-            for i in stride(from: 0, to: userIDs.count, by: chunkSize) {
-                let end = min(i + chunkSize, userIDs.count)
-                let chunk = Array(userIDs[i..<end])
-                let snapshot = try await db.collection("users").whereField(FieldPath.documentID(), in: chunk).getDocuments()
+            // ユーザー取得も10件ずつチャンク処理 (whereField in の制限対策)
+            let chunkedIDs = userIDs.chunked(into: 10)
+            
+            for chunk in chunkedIDs {
+                let snapshot = try await db.collection("users")
+                    .whereField(FieldPath.documentID(), in: chunk)
+                    .getDocuments()
                 let users = try snapshot.documents.compactMap { try $0.data(as: UserProfile.self) }
                 fetchedUsers.append(contentsOf: users)
             }
@@ -114,9 +175,8 @@ class HomeViewModel: ObservableObject {
         
         // 参照パス
         let userLikeDocRef = db.collection("users").document(currentUid)
-                               .collection("likedPosts").document(postID)
+                                     .collection("likedPosts").document(postID)
         
-        // ▼▼▼ 修正箇所: コレクション名は "posts" (小文字) ▼▼▼
         let postRef = db.collection("posts").document(postID)
         
         // ローカルの状態を更新
@@ -138,6 +198,16 @@ class HomeViewModel: ObservableObject {
             }
         } catch {
             print("🚨 DEBUG: Firestore Write Error: \(error.localizedDescription)")
+        }
+    }
+}
+
+// MARK: - Extension: 配列の分割用
+// FirestoreのIN句制限（最大10個）に対応するための拡張機能
+extension Array {
+    func chunked(into size: Int) -> [[Element]] {
+        return stride(from: 0, to: count, by: size).map {
+            Array(self[$0 ..< Swift.min($0 + size, count)])
         }
     }
 }

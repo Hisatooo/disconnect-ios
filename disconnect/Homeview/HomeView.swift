@@ -9,6 +9,10 @@ struct HomeView: View {
     @State private var isShowingSettings = false
     @State private var isShowingPostComposer = false
 
+    // ▼▼▼ 修正1: 遷移の状態管理を親で行う（プロフィール用とポスト詳細用） ▼▼▼
+    @State private var navigationUser: UserProfile? // プロフィール遷移用
+    @State private var navigationPost: Post?        // ポスト詳細遷移用
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             NavigationStack {
@@ -20,35 +24,85 @@ struct HomeView: View {
                     TabView(selection: $selectedTabIndex) {
                         TimelineView(
                             posts: viewModel.recommendedPosts,
-                            viewModel: viewModel
-                        ).tag(0)
+                            viewModel: viewModel,
+                            // アクションを伝達
+                            onProfileTap: { user in navigationUser = user },
+                            onPostTap: { post in navigationPost = post }
+                        )
+                        .tag(0)
                         
                         TimelineView(
                             posts: viewModel.followingPosts,
-                            viewModel: viewModel
-                        ).tag(1)
+                            viewModel: viewModel,
+                            // アクションを伝達
+                            onProfileTap: { user in navigationUser = user },
+                            onPostTap: { post in navigationPost = post }
+                        )
+                        .tag(1)
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
                 }
                 .background(Color.appBackground.ignoresSafeArea())
-                .navigationTitle("Home")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    // MARK: 左側：設定ボタン
                     ToolbarItem(placement: .navigationBarLeading) {
                         Button(action: { isShowingSettings = true }) {
                             Image(systemName: "gearshape.fill")
                                 .foregroundColor(.white)
                         }
                     }
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    
+                    // MARK: 中央：Homeタイトル（タップで更新）
+                    ToolbarItem(placement: .principal) {
+                        Button(action: {
+                            let generator = UIImpactFeedbackGenerator(style: .medium)
+                            generator.impactOccurred()
+                            
+                            Task {
+                                await viewModel.fetchAllData()
+                            }
+                        }) {
+                            Text("Home")
+                                .font(.headline)
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                        }
+                    }
+
+                    // MARK: 右側：通知ボタン
+                    ToolbarItem(placement: .navigationBarTrailing) {
                         NavigationLink(destination: NotificationView()) {
                             Image(systemName: "bell")
+                                .foregroundColor(.white)
                         }
                     }
                 }
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .sheet(isPresented: $isShowingSettings) {
                     SettingsView()
+                }
+                
+                // ▼▼▼ 修正2: 遷移定義を一箇所にまとめる (警告解消) ▼▼▼
+                
+                // 1. プロフィール画面への遷移
+                .navigationDestination(isPresented: Binding(
+                    get: { navigationUser != nil },
+                    set: { if !$0 { navigationUser = nil } }
+                )) {
+                    if let user = navigationUser {
+                        FriendsProfileView(user: user)
+                    }
+                }
+                
+                // 2. ポスト詳細（コメント）画面への遷移
+                .navigationDestination(isPresented: Binding(
+                    get: { navigationPost != nil },
+                    set: { if !$0 { navigationPost = nil } }
+                )) {
+                    if let post = navigationPost {
+                        CommentView(post: post)
+                    }
                 }
             }
             
@@ -63,7 +117,7 @@ struct HomeView: View {
                     .shadow(color: .blue.opacity(0.5), radius: 10, y: 5)
             }
             .padding()
-            .padding(.bottom, 60)
+            .padding(.bottom, 100)
         }
         .sheet(isPresented: $isShowingPostComposer) {
             PostComposerView()
@@ -76,6 +130,10 @@ struct TimelineView: View {
     let posts: [Post]
     let viewModel: HomeViewModel
     
+    // ▼▼▼ 修正3: 親から受け取るアクションを追加 ▼▼▼
+    let onProfileTap: (UserProfile) -> Void
+    let onPostTap: (Post) -> Void
+    
     var body: some View {
         ZStack {
             if posts.isEmpty {
@@ -84,8 +142,13 @@ struct TimelineView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(posts) { post in
-                            PostRowView(post: post, viewModel: viewModel)
-                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                            PostRowView(
+                                post: post,
+                                viewModel: viewModel,
+                                onProfileTap: onProfileTap,
+                                onPostTap: onPostTap // バケツリレー
+                            )
+                            .id(post.id)
                             
                             Divider()
                                 .background(Color.gray.opacity(0.3))
@@ -149,16 +212,19 @@ struct PostRowView: View {
     
     @State private var isLiked = false
     @State private var likeCount: Int
-    @State private var isPressed = false
     
-    init(post: Post, viewModel: HomeViewModel) {
+    // 親から受け取るアクション
+    let onProfileTap: (UserProfile) -> Void
+    let onPostTap: (Post) -> Void
+    
+    init(post: Post, viewModel: HomeViewModel, onProfileTap: @escaping (UserProfile) -> Void, onPostTap: @escaping (Post) -> Void) {
         self.post = post
         self.viewModel = viewModel
+        self.onProfileTap = onProfileTap
+        self.onPostTap = onPostTap
         
-        // ▼ 初期値をセット
         _likeCount = State(initialValue: post.like)
         
-        // ViewModelのリストに含まれているか確認して、初期状態(赤色かどうか)を決定
         if let id = post.id {
             _isLiked = State(initialValue: viewModel.likedPostIDs.contains(id))
         } else {
@@ -167,20 +233,36 @@ struct PostRowView: View {
     }
     
     var body: some View {
-        NavigationLink(destination: CommentView(post: post)) {
+        // ▼▼▼ 修正4: 行全体をボタン化し、タップ時に onPostTap を呼ぶ（NavigationLink削除） ▼▼▼
+        Button(action: {
+            onPostTap(post)
+        }) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 12) {
-                    // プロフィール画像
+                    
+                    // アイコン (タップでプロフィールへ)
                     ProfileImageView(user: post.author)
                         .frame(width: 48, height: 48)
+                        .contentShape(Circle())
+                        .onTapGesture {
+                            if let user = post.author {
+                                onProfileTap(user)
+                            }
+                        }
                     
                     VStack(alignment: .leading, spacing: 6) {
                         // ユーザー名と投稿日時
                         HStack(spacing: 6) {
+                            // 名前 (タップでプロフィールへ)
                             Text(post.author?.display_name ?? "読み込み中...")
                                 .fontWeight(.bold)
                                 .foregroundColor(.white)
                                 .lineLimit(1)
+                                .onTapGesture {
+                                    if let user = post.author {
+                                        onProfileTap(user)
+                                    }
+                                }
                             
                             Text("@\(post.author?.id ?? "")")
                                 .font(.caption)
@@ -190,21 +272,42 @@ struct PostRowView: View {
                             Text("・")
                                 .foregroundColor(.gray)
                             
-                            Text(post.postDate.dateValue(), style: .relative)
+                            Text(post.postDate.dateValue().toRelativeString())
                                 .font(.subheadline)
                                 .foregroundColor(.gray)
                             
                             Spacer()
                             
-                            Button(action: { /* メニュー */ }) {
+                            // ▼▼▼ 修正5: 3点リーダーを Menu に変更 ▼▼▼
+                            Menu {
+                                // プロフィール表示オプション
+                                Button(action: {
+                                    if let user = post.author {
+                                        onProfileTap(user)
+                                    }
+                                }) {
+                                    Label("プロフィールを表示する", systemImage: "person.circle")
+                                }
+                                
+                                // 必要であれば他のメニュー（通報など）もここに追加可能
+                                Button(role: .destructive, action: {
+                                    // 通報などの処理
+                                }) {
+                                    Label("報告する", systemImage: "exclamationmark.bubble")
+                                }
+                                
+                            } label: {
                                 Image(systemName: "ellipsis")
                                     .font(.system(size: 14))
                                     .foregroundColor(.gray)
                                     .padding(8)
                             }
+                            // 行全体のタップイベントと競合しないよう、HighPriorityGestureまたは独立したイベントとして扱うための設定
+                            // Menuは通常Buttonの中に置くと競合するが、iOSのMenuは比較的うまく動く。
+                            // 念のためボタンスタイルを適用
+                            .buttonStyle(PlainButtonStyle())
                         }
                         
-                        // ▼▼▼ 修正箇所: 本文といいねボタンを横並びに配置 ▼▼▼
                         HStack(alignment: .bottom, spacing: 8) {
                             // 投稿本文
                             Text(post.body)
@@ -212,35 +315,30 @@ struct PostRowView: View {
                                 .font(.body)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading) // 左詰めにする
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             
-                            // いいねボタン (本文の右側、デトックスタイムの上)
+                            // いいねボタン (onTapGestureで独立させる)
                             LikeButton(isLiked: $isLiked, likeCount: $likeCount, onToggle: toggleLike)
+                                .onTapGesture {
+                                    toggleLike()
+                                }
                         }
                         .padding(.vertical, 2)
                         
-                        // デトックス時間カード (その下)
                         if let timeString = post.time, !timeString.isEmpty {
                             DetoxTimeCard(
                                 timeString: timeString.toTimeFormat()
                             )
                             .padding(.top, 4)
                         }
-                        // ▲▲▲▲▲▲
                     }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            .contentShape(Rectangle()) // コンテンツの空白部分もタップ可能に
         }
-        .buttonStyle(PlainButtonStyle())
-        .background(Color.white.opacity(isPressed ? 0.05 : 0))
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in isPressed = true }
-                .onEnded { _ in isPressed = false }
-        )
-        // ViewModelの変更を監視して、整合性を保つ
+        .buttonStyle(ScalableListRowStyle()) // 押下時の縮小アニメーション
         .onChange(of: viewModel.likedPostIDs) { _, newIDs in
             if let id = post.id {
                 isLiked = newIDs.contains(id)
@@ -248,34 +346,35 @@ struct PostRowView: View {
         }
     }
     
-    // MARK: - いいね切り替えアクション
     private func toggleLike() {
-        print("👆 DEBUG: HomeView Like Button Pressed for post: \(post.id ?? "unknown")")
-
-        // 1. UIの即時反映 (Optimistic UI)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
             isLiked.toggle()
             likeCount += isLiked ? 1 : -1
         }
-        
-        // 2. 触覚フィードバック
         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
         impactFeedback.impactOccurred()
         
-        // 3. ViewModel経由でデータベースを更新
         Task {
             await viewModel.toggleLike(post: post)
         }
     }
 }
 
+// MARK: - 修正用: 押下時のアニメーション用ボタンスタイル
+struct ScalableListRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.white.opacity(configuration.isPressed ? 0.05 : 0))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .animation(.easeOut(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
 // MARK: - デトックス時間表示用カード
 struct DetoxTimeCard: View {
-    let timeString: String // "00:10"
-    
+    let timeString: String
     var body: some View {
         HStack {
-            // 左側のアイコンとラベル
             HStack(spacing: 8) {
                 Image(systemName: "clock")
                     .font(.system(size: 14, weight: .bold))
@@ -283,16 +382,12 @@ struct DetoxTimeCard: View {
                     .frame(width: 24, height: 24)
                     .background(Color.white.opacity(0.8))
                     .clipShape(Circle())
-                
                 Text("前回のデトックス時間")
                     .font(.footnote)
                     .fontWeight(.semibold)
                     .foregroundColor(.white.opacity(0.9))
             }
-            
             Spacer()
-            
-            // 右側の時間表示
             Text(timeString)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundColor(.black)
@@ -305,10 +400,7 @@ struct DetoxTimeCard: View {
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color(hex: "2C3E50").opacity(0.8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                )
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.1), lineWidth: 1))
         )
     }
 }
@@ -316,18 +408,13 @@ struct DetoxTimeCard: View {
 // MARK: - プロフィール画像ビュー
 struct ProfileImageView: View {
     let user: UserProfile?
-    
     var body: some View {
         ZStack {
             if let iconUrl = user?.icon_url, !iconUrl.isEmpty, let url = URL(string: iconUrl) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
-                        image
-                            .resizable()
-                            .interpolation(.medium)
-                            .aspectRatio(contentMode: .fill)
-                            .clipShape(Circle())
+                        image.resizable().interpolation(.medium).aspectRatio(contentMode: .fill).clipShape(Circle())
                     case .failure, .empty:
                         fallbackImage
                     @unknown default:
@@ -340,16 +427,9 @@ struct ProfileImageView: View {
         }
         .shadow(color: .black.opacity(0.2), radius: 4, x: 0, y: 2)
     }
-    
     var fallbackImage: some View {
         Circle()
-            .fill(
-                LinearGradient(
-                    gradient: Gradient(colors: [.blue.opacity(0.6), .purple.opacity(0.6)]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
+            .fill(LinearGradient(gradient: Gradient(colors: [.blue.opacity(0.6), .purple.opacity(0.6)]), startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay(Image(systemName: "person.fill").font(.system(size: 24)).foregroundColor(.white))
     }
 }
@@ -359,7 +439,7 @@ struct TopTabBarView: View {
     @Binding var selectedTabIndex: Int
     let tabs = ["全体", "フォロー中"]
     @Namespace private var animation
-
+    
     var body: some View {
         HStack(spacing: 0) {
             ForEach(tabs.indices, id: \.self) { index in
@@ -375,7 +455,7 @@ struct TopTabBarView: View {
                             .fontWeight(selectedTabIndex == index ? .bold : .semibold)
                             .foregroundColor(selectedTabIndex == index ? .white : .gray)
                             .scaleEffect(selectedTabIndex == index ? 1.05 : 1.0)
-
+                        
                         if selectedTabIndex == index {
                             RoundedRectangle(cornerRadius: 2)
                                 .fill(LinearGradient(gradient: Gradient(colors: [.blue, .cyan]), startPoint: .leading, endPoint: .trailing))
@@ -386,8 +466,9 @@ struct TopTabBarView: View {
                         }
                     }
                     .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
             }
         }
         .background(Color.appBackground.shadow(color: .black.opacity(0.1), radius: 2, y: 2))
@@ -399,6 +480,35 @@ extension Color {
     static let appBackground = Color.black
 }
 
+// MARK: - 日時表示フォーマット用の拡張
+extension Date {
+    func toRelativeString() -> String {
+        let calendar = Calendar.current
+        let now = Date()
+        let components = calendar.dateComponents([.minute, .hour, .day, .weekOfMonth, .month, .year], from: self, to: now)
+        
+        if let year = components.year, year >= 1 {
+            return "\(year)年前"
+        }
+        if let month = components.month, month >= 1 {
+            return "\(month)ヶ月前"
+        }
+        if let week = components.weekOfMonth, week >= 1 {
+            return "\(week)週間前"
+        }
+        if let day = components.day, day >= 1 {
+            return "\(day)日前"
+        }
+        if let hour = components.hour, hour >= 1 {
+            return "\(hour)時間前"
+        }
+        if let minute = components.minute, minute >= 1 {
+            return "\(minute)分前"
+        }
+        return "たった今"
+    }
+}
+
 #Preview {
-   HomeView()
+    HomeView()
 }

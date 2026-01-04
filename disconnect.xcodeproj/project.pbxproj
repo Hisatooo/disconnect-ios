@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		B2166EA02E75EA93004B261C /* DeviceActivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E8A37A2E6E17850052885C /* DeviceActivity.framework */; };
-		B2166EA12E75EA93004B261C /* DeviceActivity.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B2E8A37A2E6E17850052885C /* DeviceActivity.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B29A7CE92E7719CE00C408EF /* FamilyControls.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E8A3892E7447D00052885C /* FamilyControls.framework */; };
 		B29A7CEB2E7719D400C408EF /* FamilyControls.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E8A3892E7447D00052885C /* FamilyControls.framework */; };
 		B2E8A2F32E62B73F0052885C /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = B2E8A2F22E62B73F0052885C /* FirebaseAuth */; };
@@ -26,20 +25,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		B2E8A2A42E5907900052885C /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = B2E8A28C2E59078E0052885C /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = B2E8A2932E59078E0052885C;
-			remoteInfo = disconnect;
-		};
-		B2E8A2AE2E5907900052885C /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = B2E8A28C2E59078E0052885C /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = B2E8A2932E59078E0052885C;
-			remoteInfo = disconnect;
-		};
 		B2E8A3812E6E17860052885C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B2E8A28C2E59078E0052885C /* Project object */;
@@ -56,7 +41,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				B2166EA12E75EA93004B261C /* DeviceActivity.framework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -87,8 +71,6 @@
 /* Begin PBXFileReference section */
 		B27ACDB82E76EBD1005B74A8 /* FamilyControls.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FamilyControls.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/System/iOSSupport/System/Library/Frameworks/FamilyControls.framework; sourceTree = DEVELOPER_DIR; };
 		B2E8A2942E59078E0052885C /* disconnect.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = disconnect.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		B2E8A2A32E5907900052885C /* disconnectTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = disconnectTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B2E8A2AD2E5907900052885C /* disconnectUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = disconnectUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2E8A3782E6E17850052885C /* MonitorExtention.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MonitorExtention.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2E8A37A2E6E17850052885C /* DeviceActivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceActivity.framework; path = System/Library/Frameworks/DeviceActivity.framework; sourceTree = SDKROOT; };
 		B2E8A3892E7447D00052885C /* FamilyControls.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FamilyControls.framework; path = System/Library/Frameworks/FamilyControls.framework; sourceTree = SDKROOT; };
@@ -183,20 +165,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B2E8A2A02E5907900052885C /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B2E8A2AA2E5907900052885C /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		B2E8A3752E6E17850052885C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -226,8 +194,6 @@
 			isa = PBXGroup;
 			children = (
 				B2E8A2942E59078E0052885C /* disconnect.app */,
-				B2E8A2A32E5907900052885C /* disconnectTests.xctest */,
-				B2E8A2AD2E5907900052885C /* disconnectUITests.xctest */,
 				B2E8A3782E6E17850052885C /* MonitorExtention.appex */,
 			);
 			name = Products;
@@ -282,52 +248,6 @@
 			productReference = B2E8A2942E59078E0052885C /* disconnect.app */;
 			productType = "com.apple.product-type.application";
 		};
-		B2E8A2A22E5907900052885C /* disconnectTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = B2E8A2BA2E5907900052885C /* Build configuration list for PBXNativeTarget "disconnectTests" */;
-			buildPhases = (
-				B2E8A29F2E5907900052885C /* Sources */,
-				B2E8A2A02E5907900052885C /* Frameworks */,
-				B2E8A2A12E5907900052885C /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				B2E8A2A52E5907900052885C /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				B2E8A2A62E5907900052885C /* disconnectTests */,
-			);
-			name = disconnectTests;
-			packageProductDependencies = (
-			);
-			productName = disconnectTests;
-			productReference = B2E8A2A32E5907900052885C /* disconnectTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
-		B2E8A2AC2E5907900052885C /* disconnectUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = B2E8A2BD2E5907900052885C /* Build configuration list for PBXNativeTarget "disconnectUITests" */;
-			buildPhases = (
-				B2E8A2A92E5907900052885C /* Sources */,
-				B2E8A2AA2E5907900052885C /* Frameworks */,
-				B2E8A2AB2E5907900052885C /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				B2E8A2AF2E5907900052885C /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				B2E8A2B02E5907900052885C /* disconnectUITests */,
-			);
-			name = disconnectUITests;
-			packageProductDependencies = (
-			);
-			productName = disconnectUITests;
-			productReference = B2E8A2AD2E5907900052885C /* disconnectUITests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
-		};
 		B2E8A3772E6E17850052885C /* MonitorExtention */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = B2E8A3842E6E17860052885C /* Build configuration list for PBXNativeTarget "MonitorExtention" */;
@@ -365,14 +285,6 @@
 						CreatedOnToolsVersion = 16.4;
 						LastSwiftMigration = 1640;
 					};
-					B2E8A2A22E5907900052885C = {
-						CreatedOnToolsVersion = 16.4;
-						TestTargetID = B2E8A2932E59078E0052885C;
-					};
-					B2E8A2AC2E5907900052885C = {
-						CreatedOnToolsVersion = 16.4;
-						TestTargetID = B2E8A2932E59078E0052885C;
-					};
 					B2E8A3772E6E17850052885C = {
 						CreatedOnToolsVersion = 16.4;
 					};
@@ -397,8 +309,6 @@
 			projectRoot = "";
 			targets = (
 				B2E8A2932E59078E0052885C /* disconnect */,
-				B2E8A2A22E5907900052885C /* disconnectTests */,
-				B2E8A2AC2E5907900052885C /* disconnectUITests */,
 				B2E8A3772E6E17850052885C /* MonitorExtention */,
 			);
 		};
@@ -406,20 +316,6 @@
 
 /* Begin PBXResourcesBuildPhase section */
 		B2E8A2922E59078E0052885C /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B2E8A2A12E5907900052885C /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B2E8A2AB2E5907900052885C /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -443,20 +339,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B2E8A29F2E5907900052885C /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B2E8A2A92E5907900052885C /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		B2E8A3742E6E17850052885C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -467,16 +349,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		B2E8A2A52E5907900052885C /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = B2E8A2932E59078E0052885C /* disconnect */;
-			targetProxy = B2E8A2A42E5907900052885C /* PBXContainerItemProxy */;
-		};
-		B2E8A2AF2E5907900052885C /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = B2E8A2932E59078E0052885C /* disconnect */;
-			targetProxy = B2E8A2AE2E5907900052885C /* PBXContainerItemProxy */;
-		};
 		B2E8A3822E6E17860052885C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = B2E8A3772E6E17850052885C /* MonitorExtention */;
@@ -681,84 +553,6 @@
 			};
 			name = Release;
 		};
-		B2E8A2BB2E5907900052885C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.disconnect;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/disconnect.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/disconnect";
-			};
-			name = Debug;
-		};
-		B2E8A2BC2E5907900052885C /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = uik.disconnectTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/disconnect.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/disconnect";
-			};
-			name = Release;
-		};
-		B2E8A2BE2E5907900052885C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.disconnect;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = disconnect;
-			};
-			name = Debug;
-		};
-		B2E8A2BF2E5907900052885C /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = uik.disconnectUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = disconnect;
-			};
-			name = Release;
-		};
 		B2E8A3852E6E17860052885C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -834,24 +628,6 @@
 			buildConfigurations = (
 				B2E8A2B82E5907900052885C /* Debug */,
 				B2E8A2B92E5907900052885C /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		B2E8A2BA2E5907900052885C /* Build configuration list for PBXNativeTarget "disconnectTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				B2E8A2BB2E5907900052885C /* Debug */,
-				B2E8A2BC2E5907900052885C /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		B2E8A2BD2E5907900052885C /* Build configuration list for PBXNativeTarget "disconnectUITests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				B2E8A2BE2E5907900052885C /* Debug */,
-				B2E8A2BF2E5907900052885C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

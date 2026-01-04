@@ -55,12 +55,29 @@ struct TuneOutView: View {
                             if let session = viewModel.scheduledSession {
                                 ScheduledSessionCard(
                                     session: session,
-                                    onJoin: {
-                                        screenTimeManager.scheduleRestriction(startTime: session.startDate, endTime: session.endDate)
-                                        viewModel.joinScheduledSession(session: session)
+                                    isJoined: viewModel.isUserScheduled,
+                                    onAction: {
+                                        // ★修正: 念の為 View側でも時間チェック (ダブルチェック)
+                                        // 終了時刻を過ぎていたら、処理を中断して何もしない
+                                        if Date() > session.endDate { return }
+                                        
+                                        if viewModel.isUserScheduled {
+                                            // キャンセル処理
+                                            viewModel.cancelScheduledSession()
+                                            screenTimeManager.stopRestriction()
+                                        } else {
+                                            // 参加処理
+                                            screenTimeManager.scheduleRestriction(
+                                                startTime: session.startDate,
+                                                endTime: session.endDate
+                                            )
+                                            viewModel.joinScheduledSession(session: session)
+                                        }
                                     },
-                                    onCancel: {
-                                        viewModel.cancelScheduledSession()
+                                    onDismiss: {
+                                        withAnimation {
+                                            viewModel.scheduledSession = nil
+                                        }
                                     }
                                 )
                                 .padding(.horizontal, 16)
@@ -77,7 +94,6 @@ struct TuneOutView: View {
                             .padding(.horizontal, 16)
                             
                             // 4. タイムピッカーエリア
-                            // ※TimePickerView内部は最新の修正（CustomPickerView使用）が反映されている前提です
                             TimePickerView(selectedHours: $selectedHours, selectedMinutes: $selectedMinutes)
                                 .padding(.horizontal, 16)
                                 .padding(.top, 20)
@@ -87,7 +103,6 @@ struct TuneOutView: View {
                                 .padding(.horizontal, 20)
                                 .padding(.top, 20)
                                 .padding(.bottom, 120)
-                                // シェイクエフェクト適用
                                 .modifier(ShakeEffect(animatableData: CGFloat(shakeAttempts)))
                                 .animation(.default, value: shakeAttempts)
                         }
@@ -95,19 +110,23 @@ struct TuneOutView: View {
                 }
             }
             
-            // Toast表示
+            // ▼▼▼ トースト表示位置の修正 (上部に表示) ▼▼▼
             if viewModel.showToast {
                 VStack {
-                    Spacer()
+                    // Spacerを下に配置することで、メッセージを上に固定します
                     Text(viewModel.toastMessage)
                         .font(.subheadline)
                         .padding()
                         .background(viewModel.isSuccess ? Color.green.opacity(0.8) : Color.red.opacity(0.8))
                         .foregroundColor(.white)
                         .cornerRadius(25)
-                        .padding(.bottom, 50)
+                        .padding(.top, 60) // 画面上部からの余白 (セーフエリア考慮)
+                        .shadow(radius: 5)
+                    
+                    Spacer() // 下を空けることで上に押し上げる
                 }
                 .transition(.opacity)
+                .zIndex(10) // 最前面に表示
                 .onAppear {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                         withAnimation {
@@ -116,6 +135,7 @@ struct TuneOutView: View {
                     }
                 }
             }
+            // ▲▲▲ 修正完了 ▲▲▲
         }
         // FamilyActivityPicker
         .familyActivityPicker(
@@ -139,22 +159,16 @@ struct TuneOutView: View {
     // MARK: - Private Methods
     
     private func startSession() {
-        // バリデーション: 0時間0分の場合は開始しない
         if selectedHours == 0 && selectedMinutes == 0 {
-            // シェイクアニメーション発火
             withAnimation(.default) {
                 shakeAttempts += 1
             }
-            
-            // 触覚フィードバック (Error)
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(.error)
-            
             print("Start blocked: 00:00 selected")
             return
         }
         
-        // 正常時の処理
         Task {
             let totalMinutes = (selectedHours * 60) + selectedMinutes
             viewModel.setTimer(durationInMinutes: totalMinutes)
@@ -206,9 +220,21 @@ struct TuneOutView: View {
     }
 }
 
-// プレビュー用
-#Preview {
-    TuneOutView()
-        .environmentObject(TimerViewModel())
+#Preview("カード表示あり") {
+    // 1. ViewModelのインスタンスを作成
+    let mockViewModel = TimerViewModel()
+    
+    // 2. ダミーのセッションデータを入れる
+    mockViewModel.scheduledSession = ScheduledSession(
+        duration: 120,
+        startTimeString: "21:00",
+        title: "プレビュー用セッション",
+        startDate: Date().addingTimeInterval(3600), // 1時間後
+        endDate: Date().addingTimeInterval(7200)    // 2時間後
+    )
+    
+    // 3. Viewに渡す
+    return TuneOutView()
+        .environmentObject(mockViewModel)
         .environmentObject(ScreenTimeManager())
 }
