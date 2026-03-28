@@ -5,7 +5,7 @@ import ManagedSettings
 
 // MARK: - Main View
 
-struct TuneOutView: View {
+struct DisconnectView: View {
     // MARK: - Properties
     
     @EnvironmentObject private var viewModel: TimerViewModel
@@ -261,7 +261,7 @@ struct TuneOutView: View {
     )
     
     // 3. Viewに渡す
-    return TuneOutView()
+    return DisconnectView()
         .environmentObject(mockViewModel)
         .environmentObject(ScreenTimeManager())
 }

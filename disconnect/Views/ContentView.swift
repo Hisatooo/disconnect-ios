@@ -40,7 +40,7 @@ struct ContentView: View {
                             case .friends:
                                 FriendsView()
                             case .tuneout:
-                                TuneOutView()
+                                DisconnectView()
                             case .messages:
                                 ChatListView()
                             case .profile:

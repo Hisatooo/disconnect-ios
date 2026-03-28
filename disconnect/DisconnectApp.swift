@@ -4,7 +4,7 @@ import FirebaseFirestore // データの取得に必要なので追加
 
 // MARK: - Main App Structure
 @main
-struct TuneOutApp: App {
+struct DisconnectApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     
     // NavigationManagerの状態管理

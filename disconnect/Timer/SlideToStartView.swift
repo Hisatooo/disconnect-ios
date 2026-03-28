@@ -22,7 +22,7 @@ struct SlideToStartView: View {
                     .frame(width: dragOffset + thumbSize / 2)
                 
                 // Slider Text
-                Text("Slide to TuneOut")
+                Text("Slide to (DIS)CONNECT")
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
                     .foregroundColor(dragOffset > 20 ? .white.opacity(0.5) : .white)

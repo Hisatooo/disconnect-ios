@@ -57,6 +57,8 @@ class HomeViewModel: ObservableObject {
             
             // ユーザー情報を結合
             posts = await fetchUsersForPosts(posts)
+            // 非公開アカウントの投稿を除外
+            posts = posts.filter { $0.author?.isPublic != false }
             self.recommendedPosts = posts
             
             print("✅ DEBUG: Recommended posts fetched: \(posts.count)")
@@ -208,6 +210,22 @@ extension Array {
     func chunked(into size: Int) -> [[Element]] {
         return stride(from: 0, to: count, by: size).map {
             Array(self[$0 ..< Swift.min($0 + size, count)])
+        }
+    }
+}
+
+// MARK: - 投稿削除（自分の投稿のみ）
+extension HomeViewModel {
+    func deletePost(post: Post) async {
+        guard let postID = post.id,
+              let currentUid = Auth.auth().currentUser?.uid,
+              post.userID == currentUid else { return }
+        do {
+            try await db.collection("posts").document(postID).delete()
+            self.recommendedPosts.removeAll { $0.id == postID }
+            self.followingPosts.removeAll { $0.id == postID }
+        } catch {
+            print("🚨 Error deleting post: \(error)")
         }
     }
 }

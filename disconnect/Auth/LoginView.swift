@@ -26,7 +26,7 @@ struct LoginView: View {
                         .font(.system(size: 80))
                         .foregroundColor(.white)
                     
-                    Text(isSignUpMode ? "アカウント作成" : "TuneOutへようこそ")
+                    Text(isSignUpMode ? "アカウント作成" : "(DIS)CONNECTへようこそ")
                         .font(.largeTitle)
                         .fontWeight(.bold)
                         .foregroundColor(.white)
