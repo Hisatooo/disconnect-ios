@@ -66,3 +66,17 @@ struct Post: Identifiable, Codable, Hashable {
         hasher.combine(id)
     }
 }
+
+// MARK: - Group Model
+struct UserGroup: Identifiable, Codable {
+    @DocumentID var id: String?
+    var name: String
+    var emoji: String
+    var color: String
+    var ownerUID: String
+    var memberUIDs: [String]
+    var maxMembers: Int
+    var streak: Int
+    var description: String
+    var createdAt: Timestamp
+}

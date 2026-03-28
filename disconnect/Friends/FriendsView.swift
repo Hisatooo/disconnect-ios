@@ -42,6 +42,9 @@ struct FriendsView: View {
     @State private var navigateToSearchResult = false     // 遷移トリガー
     @State private var showErrorAlert = false             // エラーアラート表示
     @State private var errorMessage = ""                  // エラーメッセージ内容
+    @State private var selectedTab = 0
+    @State private var showCreateGroup = false
+    @StateObject private var groupViewModel = GroupViewModel()
     // ▲▲▲▲▲▲
 
     var body: some View {
@@ -80,6 +83,28 @@ struct FriendsView: View {
                         .padding(.bottom, 24)
                         // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
+                        // タブ選択
+                        HStack(spacing: 8) {
+                            Button(action: { selectedTab = 0 }) {
+                                Text("フレンド")
+                                    .font(.subheadline).fontWeight(.bold)
+                                    .foregroundColor(selectedTab == 0 ? .black : .white)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                    .background(selectedTab == 0 ? Color.white : Color.white.opacity(0.08))
+                                    .cornerRadius(20)
+                            }
+                            Button(action: { selectedTab = 1 }) {
+                                Text("グループ")
+                                    .font(.subheadline).fontWeight(.bold)
+                                    .foregroundColor(selectedTab == 1 ? .black : .white)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                    .background(selectedTab == 1 ? Color.white : Color.white.opacity(0.08))
+                                    .cornerRadius(20)
+                            }
+                        }
+                        .padding(.horizontal).padding(.bottom, 12)
+
+                        if selectedTab == 0 {
                         // 2. 友人リスト (既存ロジック)
                         VStack(spacing: 12) {
                             // Active Users (Tuning Out)
@@ -170,6 +195,11 @@ struct FriendsView: View {
                         }
                         .padding(.horizontal)
                         .padding(.top, 32)
+                        } // end フレンドタブ
+                        else {
+                            GroupsListView(groupViewModel: groupViewModel, showCreateGroup: $showCreateGroup)
+                                .padding(.top, 8)
+                        }
                     }
                     .padding(.top, 24)
                 }
@@ -187,6 +217,10 @@ struct FriendsView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             viewModel.fetchFollowedUsers()
+            Task { await groupViewModel.fetchMyGroups() }
+        }
+        .sheet(isPresented: $showCreateGroup) {
+            CreateGroupView(groupViewModel: groupViewModel)
         }
         .dismissKeyboardOnTap()
         
