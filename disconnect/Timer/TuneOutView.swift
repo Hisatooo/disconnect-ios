@@ -19,6 +19,12 @@ struct TuneOutView: View {
     // シェイクアニメーション用の状態変数
     @State private var shakeAttempts: Int = 0
 
+    // セッション後画面
+    @State private var showPostSession = false
+    @State private var sessionDuration: TimeInterval = 0
+    @State private var sessionCompleted = false
+    @State private var sessionStartDate: Date? = nil
+
     // MARK: - Body
     
     var body: some View {
@@ -154,6 +160,20 @@ struct TuneOutView: View {
             checkAuthorizationStatus()
             viewModel.listenForTimer()
         }
+        .onChange(of: viewModel.isTimerActive) { _, isActive in
+            guard !isActive, !showPostSession, sessionStartDate != nil else { return }
+            sessionDuration = viewModel.totalDuration
+            sessionCompleted = true
+            sessionStartDate = nil
+            withAnimation { showPostSession = true }
+        }
+        .fullScreenCover(isPresented: $showPostSession) {
+            PostSessionView(
+                duration: sessionDuration,
+                completed: sessionCompleted,
+                onDismiss: { showPostSession = false }
+            )
+        }
     }
     
     // MARK: - Private Methods
@@ -169,6 +189,7 @@ struct TuneOutView: View {
             return
         }
         
+        sessionStartDate = Date()
         Task {
             let totalMinutes = (selectedHours * 60) + selectedMinutes
             viewModel.setTimer(durationInMinutes: totalMinutes)
@@ -177,10 +198,16 @@ struct TuneOutView: View {
     }
     
     private func endSession() {
+        guard !showPostSession else { return }
+        let elapsed = sessionStartDate.map { Date().timeIntervalSince($0) } ?? (viewModel.totalDuration - viewModel.remainingTimeInterval)
+        sessionDuration = min(elapsed, viewModel.totalDuration)
+        sessionCompleted = false
+        sessionStartDate = nil
         screenTimeManager.stopRestriction()
         selectedHours = 0
         selectedMinutes = 30
         viewModel.endTimerEarly()
+        showPostSession = true
     }
     
     private func checkAuthorizationStatus() {

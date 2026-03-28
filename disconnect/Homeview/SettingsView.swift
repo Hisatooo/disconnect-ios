@@ -16,6 +16,23 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                // MARK: - 通知設定セクション
+                Section {
+                    NavigationLink(destination: NotificationSettingsView()) {
+                        Label {
+                            Text("通知設定")
+                                .foregroundColor(.white)
+                        } icon: {
+                            Image(systemName: "bell.fill")
+                                .foregroundColor(.blue)
+                        }
+                    }
+                } header: {
+                    Text("通知")
+                        .foregroundColor(.gray)
+                }
+                .listRowBackground(SettingViewColor.cellBackground)
+
                 // MARK: - サポート・規約セクション
                 Section {
                     // 利用規約 (URLは適宜変更してください)
