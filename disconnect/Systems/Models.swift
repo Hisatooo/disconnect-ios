@@ -29,6 +29,8 @@ struct UserProfile: Codable, Identifiable, Hashable {
     // その他
     let fcmToken: String?
     let friends: [String]?
+    let isPublic: Bool?
+    var avatarConfig: AvatarConfig?
     let bio: String?
 }
 

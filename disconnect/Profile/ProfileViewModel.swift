@@ -18,6 +18,34 @@ class ProfileViewModel: ObservableObject {
     private let db = Firestore.firestore()
 
     // MARK: - プロフィール取得（既存：外部から呼ぶ用）
+
+    // MARK: - 自分の投稿履歴
+    @Published var myPosts: [Post] = []
+
+    func fetchMyPosts() async {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        do {
+            let snapshot = try await db.collection("posts")
+                .whereField("userID", isEqualTo: uid)
+                .order(by: "Posts", descending: true)
+                .limit(to: 30)
+                .getDocuments()
+            self.myPosts = try snapshot.documents.compactMap { try $0.data(as: Post.self) }
+        } catch {
+            print("🚨 fetchMyPosts error: \(error)")
+        }
+    }
+
+    func saveAvatarConfig(_ config: AvatarConfig) async {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        do {
+            let data = try Firestore.Encoder().encode(config)
+            try await db.collection("users").document(uid).updateData(["avatarConfig": data])
+            self.userProfile?.avatarConfig = config
+        } catch {
+            print("🚨 saveAvatarConfig error: \(error)")
+        }
+    }
     func fetchUserProfile() {
         Task { await fetchUserProfileAsync() }
     }

@@ -241,7 +241,7 @@ struct FriendRowView: View {
     
     var body: some View {
         HStack(spacing: 16) {
-            AvatarView(user: user, isOnline: isOnline)
+            FriendFriendFriendAvatarView(user: user, isOnline: isOnline)
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(user.display_name)
@@ -306,7 +306,7 @@ struct FriendRowView: View {
 }
 
 // MARK: - アバターとオンラインインジケータ (デザイン部品)
-struct AvatarView: View {
+struct FriendAvatarView: View {
     let user: UserProfile
     let isOnline: Bool
     

@@ -290,7 +290,15 @@ struct PostRowView: View {
                                 }
                                 
                                 // 必要であれば他のメニュー（通報など）もここに追加可能
+                                if post.userID == Auth.auth().currentUser?.uid {
                                 Button(role: .destructive, action: {
+                                    Task { await viewModel.deletePost(post: post) }
+                                }) {
+                                    Label("投稿を削除", systemImage: "trash")
+                                }
+                                Divider()
+                            }
+                            Button(role: .destructive, action: {
                                     // 通報などの処理
                                 }) {
                                     Label("報告する", systemImage: "exclamationmark.bubble")
@@ -410,7 +418,10 @@ struct ProfileImageView: View {
     let user: UserProfile?
     var body: some View {
         ZStack {
-            if let iconUrl = user?.icon_url, !iconUrl.isEmpty, let url = URL(string: iconUrl) {
+            if let config = user?.avatarConfig {
+                AvatarView(config: config, size: 48)
+                    .clipShape(Circle())
+            } else if let iconUrl = user?.icon_url, !iconUrl.isEmpty, let url = URL(string: iconUrl) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):

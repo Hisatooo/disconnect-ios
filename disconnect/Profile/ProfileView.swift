@@ -7,7 +7,10 @@ struct ProfileView: View {
     
     // 編集画面の表示フラグ
     @State private var showingEditProfile = false
+    @State private var selectedHistoryTab = 0
     
+    @State private var showAvatarBuilder = false
+
     var body: some View {
         ZStack {
             // --- 1. 背景 ---
@@ -24,7 +27,9 @@ struct ProfileView: View {
                     VStack(spacing: 25) {
                         
                         // ヘッダーエリア (IDコピー機能付き)
-                        HeaderSection(userProfile: userProfile) {
+                        HeaderSection(userProfile: userProfile, onAvatarTap: {
+                            showAvatarBuilder = true
+                        }) {
                             showingEditProfile = true
                         }
                         
@@ -76,6 +81,56 @@ struct ProfileView: View {
                         }
                         .padding(.horizontal)
                         
+                        // --- 履歴タブ ---
+                        VStack(spacing: 0) {
+                            Picker("履歴", selection: $selectedHistoryTab) {
+                                Text("投稿履歴").tag(0)
+                                Text("セッション履歴").tag(1)
+                            }
+                            .pickerStyle(.segmented)
+                            .padding(.horizontal)
+                            .padding(.bottom, 12)
+
+                            if selectedHistoryTab == 0 {
+                                if profileViewModel.myPosts.isEmpty {
+                                    Text("投稿はまだありません")
+                                        .foregroundColor(.gray)
+                                        .padding()
+                                } else {
+                                    ForEach(profileViewModel.myPosts) { post in
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Text(post.body)
+                                                .foregroundColor(.white)
+                                                .font(.body)
+                                            Text(post.postDate.dateValue().toRelativeString())
+                                                .foregroundColor(.gray)
+                                                .font(.caption)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding()
+                                        .background(Color.white.opacity(0.07))
+                                        .cornerRadius(12)
+                                        .padding(.horizontal)
+                                        .padding(.vertical, 4)
+                                    }
+                                }
+                            } else {
+                                VStack(spacing: 12) {
+                                    if let longest = userProfile.longest {
+                                        InfoCard(icon: "trophy.fill", title: "最長セッション", value: formatMinutesToDuration(longest))
+                                    }
+                                    if let sumAll = userProfile.sumAll {
+                                        InfoCard(icon: "chart.bar.fill", title: "累計デトックス時間", value: formatMinutesToDuration(sumAll))
+                                    }
+                                    if let sumWeek = userProfile.sumWeek {
+                                        InfoCard(icon: "calendar", title: "今週のデトックス時間", value: formatMinutesToDuration(sumWeek))
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
+                        }
+                        .task { await profileViewModel.fetchMyPosts() }
+
                         // --- サインアウトボタン (透明感のあるデザインに変更) ---
                         Button(action: {
                             Task {
@@ -147,6 +202,11 @@ struct ProfileView: View {
                 }
             }
         }
+        .sheet(isPresented: $showAvatarBuilder) {
+            AvatarBuilderView { config in
+                Task { await profileViewModel.saveAvatarConfig(config) }
+            }
+        }
         .onAppear {
             profileViewModel.fetchUserProfile()
         }
@@ -186,6 +246,7 @@ struct ProfileView: View {
 
 struct HeaderSection: View {
     let userProfile: UserProfile
+    var onAvatarTap: () -> Void = {}
     var onEditTap: () -> Void
     
     // コピー状態管理用
@@ -195,21 +256,39 @@ struct HeaderSection: View {
         VStack(spacing: 15) {
             // アイコン
             ZStack(alignment: .bottomTrailing) {
-                AsyncImage(url: URL(string: userProfile.icon_url)) { image in
-                    image.resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 130, height: 130)
+                if let config = userProfile.avatarConfig {
+                    AvatarView(config: config, size: 130)
                         .clipShape(Circle())
                         .overlay(Circle().stroke(Color.white, lineWidth: 4))
                         .shadow(color: .cyan.opacity(0.6), radius: 20, x: 0, y: 10)
-                } placeholder: {
-                    ZStack {
-                        Circle().fill(Color.gray.opacity(0.3))
-                        ProgressView()
+                } else {
+                    AsyncImage(url: URL(string: userProfile.icon_url)) { image in
+                        image.resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 130, height: 130)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(Color.white, lineWidth: 4))
+                            .shadow(color: .cyan.opacity(0.6), radius: 20, x: 0, y: 10)
+                    } placeholder: {
+                        ZStack {
+                            Circle().fill(Color.gray.opacity(0.3))
+                            ProgressView()
+                        }
+                        .frame(width: 130, height: 130)
                     }
-                    .frame(width: 130, height: 130)
                 }
                 
+                // アバター編集ボタン
+                Button(action: onAvatarTap) {
+                    Image(systemName: "camera.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(8)
+                        .background(Circle().fill(Color.black.opacity(0.6)))
+                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                }
+                .offset(x: -30, y: 5)
+
                 // 編集ボタン
                 Button(action: onEditTap) {
                     Image(systemName: "pencil")
